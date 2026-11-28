@@ -1,6 +1,6 @@
 # ADR manifest (migration in progress)
 
-Non-normative index. The rule text lives in the ADR itself: every ADR states each live rule in full sentences, with D-ids as parenthetical aliases only, and any cross-ADR reference restates the rule in one sentence instead of a bare id (owner rule 2026-11-28). If a gloss in this table disagrees with its ADR, the gloss is wrong — fix the gloss. A bank row is deleted when its ADR is signed (owner rule 2026-11-26); this manifest keeps the mapping so the deletion is traceable. D13's row was deleted with ADR 0003 (correction recorded there).
+Non-normative index. The rule text lives in the ADR itself: every ADR states each live rule in full sentences, with zero D-id or ADR-number mentions in its content sections, and any cross-ADR reference restates the rule in one sentence instead of a bare id (owner rule 2026-11-28). If a gloss in this table disagrees with its ADR, the gloss is wrong — fix the gloss. A bank row is deleted when its ADR is signed (owner rule 2026-11-26); this manifest keeps the mapping so the deletion is traceable. D13's row was deleted with ADR 0003 (correction recorded there).
 
 | D-id | ADR | State |
 |---|---|---|

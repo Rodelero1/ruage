@@ -1,24 +1,18 @@
-# OPEN — next tranche after ADR 0021 (owner picks)
+# OPEN — ADR 0018 amendment: self-contained rewrite (no meaning change)
 
-**Where this stands:** ADRs 0001–0021 signed; index at 285 rows; `adr-migration` ahead of `main` by the 0021 sign-off (commit lands this step). Working repo `/app/ruage` on `adr-migration`, with `config/gamedata/` and `Age2HD` present. Post-reboot rule: `cargo clean` before trusting any suite number after a move (stale `target/` baked `/app` paths → 151 phantom reds); suite numbers only count from a tree with gamedata present (19 missing-file reds without it).
+**Where this stands:** ADRs 0001–0022 signed; `main` and `adr-migration` at `8dcf6cf`, pushed. Working repo `/app/ruage` on `adr-migration` (the `62611f` worktree pointer is broken after the reboot — work directly in `/app/ruage`). `docs/next-step.md` unstaged changes from the 0022 sign-off remain; this compact replaces them.
 
-**Prior implementation (ADR 0021, signed 2026-11-27, docs-only):**
-- Retired as built: D175 (dat `search_radius`), D176/D177 (`clearance_at`/`body_clearance`), D178/D179 (base-point drawing), D183/D185 (foundation lifecycle), D184 (eviction guard, UNVERIFIED), D187 (body-first click), D193–D196 (process rules), D189 (dead since D200), D197 (removed by D279's re-port; orphan comments at `lib.rs:985-993` flagged for D279's ADR).
-- Pins 22/22 in 27 s; full clean suite 942/2/23 (reds: 2 known `modifiers` Town-Watch); fmt clean; clippy not run (no Rust touched).
-- Deletion: 302 bank lines, 15/15 header-asserted; MANIFEST → 0021; areas stripped (15); index 300 → 285; 7 live files regenned; site refused by shrink ratchet by design (as 0017–0020); tools tests 228/230 (shrink-clears-on-commit + pre-existing plan_check path).
-- No ai-review: OCR provider config lost in reboot (same as 0020, recorded in signoff note).
+**Prior implementation (the thing this amendment describes, not changes):**
+- Friends block regardless of alliance; the only collision answers are a bounded pause (higher handle pauses 0.25–1.50 s, keeps its path; lower proceeds) plus a repath. Lives in `crates/sim/src/world/motion.rs:10,753`, durations in `crates/sim/src/lib.rs:66`, lower-keeps-spot in `crates/sim/src/lib.rs:3311`. No depenetration is ever written back into a position.
+- No per-man seats anywhere: the gather arm hands out no places; a man walks to his node and takes when his box is against it. Refused-long-enough (`STALLED_TICKS = 40`, `crates/sim/src/world/step.rs:922`, counting at `339,342,1611-1629`) and spent-node (`1558,1717`) re-tasks go to the nearest node of the same kind (`crates/sim/src/world/gather.rs:17,36,41,77`), never across kinds, never with a shove. `retask_workers` at `step.rs:349`.
+- Conditional no-overlap as the adopted rule (binary-witnessed, not an engine struct): flag + margin, grow the tested box, test, reset both; terrain point-tested, never grown. Working margins 0.95 at the gather call / 1.0 on the walk — working values, not the game's constants.
+- Pins holding it: `crowd_piles_up`, `gather_press_in`, `no_pushing` (2/2), `retarget` (1/1), `collision` / `collision_probe` / `contact_needs_one_collision`. Last full-suite baseline at 0022 sign-off: 942 passed / 2 failed (2 known pre-existing `modifiers` Town-Watch reds) / 23 ignored.
 
-**Adopted and binding:** adopt-from-game (0019) + conditional grow+test+reset (0018) + one box ruler (0020); margins 0.95 gather / 1.0 walk. Evidence order unchanged: original game, open-source/published, disagreements parked not smoothed.
-
-**Candidates for the next tranche (owner picks one):**
-1. D242–D245 — R1/invariants follow-ups to 0019.
-2. D287/D288 — relay cut + gather re-target rule.
-3. Foundations-adjacent remainder: D174, D201–D203, D206–D238 (large; suggest splitting).
+**Format rule (owner, 2026-11-28, first applied in 0022):** each ADR states every live rule in full sentences in its body — no D-id or ADR-number mentions in the content sections at all. Ids appear only in the title's own number, the Status line and the sign-off checklist (the rows the step deletes), and in MANIFEST, which is a non-normative index: a gloss that disagrees with its ADR is fixed at the gloss.
 
 **To do, in order:**
-1. Owner names the tranche.
-2. Draft the ADR (retirement record), plain language, test-first if code is touched.
-3. Owner verdict: sign / amend / rework (one word signs).
-4. On sign: delete bank rows; MANIFEST per-D-id rows → new ADR; `make decision-index`; regen live files; review note with Performance + Stability; commit; push.
+1. Rewrite `docs/adr/0018-crowd-collision-retired.md` self-contained (this step): every live rule in full sentences, cross-ADR refs restated in one sentence, zero id mentions in content sections. Keep Signed status + amendment note. Fix MANIFEST header sentence (it still says "parenthetical aliases only" — contradicts the zero-in-bodies rule).
+2. Verify: body-section grep for id patterns returns zero; pins green; full suite + fmt; review note with Performance + Stability; regen review INDEX.
+3. Commit by name on `adr-migration`, merge to `main`, push. Leave `docs/next-step.md` for the owner to `/compact`.
 
 No SPEC file in this tree (cited by section only); no changelog file (review notes + bank rows are the changelog).
