@@ -2,11 +2,11 @@
 
 # Decision index
 
-**285 rows.** `docs/archive/decisions-2026-11-24.md` is ~702k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
+**283 rows.** `docs/archive/decisions-2026-11-24.md` is ~699k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
 
-- **278** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
+- **276** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
 - **4** rows read as a claim about the game with **no source pointer**.
-- **204** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
+- **203** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
 - **6** rows say they are superseded.
 
 Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section names rows the table does not file.
@@ -32,7 +32,7 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D228** — the minimum-1 rule is once per attack, and three sources say so · — · `combat`
 - **D44a** — The dead zone is not siege-only, `set` modifiers were being dropped, and it is measured body to body · —
 
-## Pathfinding & movement (96)
+## Pathfinding & movement (94)
 
 - **D52** — Soft avoidance shapes the last step, and only for a place you go to · —
 - **D53** — An order to one tile is an order to a place · —
@@ -93,8 +93,6 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D282** — A plan keeps a body's clearance, not a tile (owner, 2026-11-19) · — · `motion`
 - **D283** — "Never step deeper" bounds the overlap at the contact and freezes the crowd (reverted) · —
 - **D284** — The self-brake D279 invented is removed, and the ignore list is gated on `isMoving` · —
-- **D287** — A node's ring is never re-laid (owner, 2026-11-19) · — · `working_men_never_move`
-- **D288** — The taken list is ours, not the game's; the walk stands, the gather re-targets (owner, 2026-11-19) · —
 - **D320** — The re-plan takes a fresh stamp, and the past rule finishes its chain (owner: *"C, proceed"*) · —
 - **D321** — The seat shuffle was measuring its own grave · —
 - **D322** — The chain refines to the crossing of each edge - and tier 2 is dormant in a match · —

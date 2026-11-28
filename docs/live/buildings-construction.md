@@ -599,3 +599,7 @@ Unproven code that *looks* like the owner's rule is worse than the rule written 
 **Basis.** `crates/sim/tests/build.rs` (the un-parked fixture), the two mutations recorded above, and the owner's rulings of
 2026-11-15 quoted in `docs/next-step.md`. Review: `docs/reviews/2026-11-15-d223-step-aside-retry.md`.
 
+
+## Open questions (U-register, this area)
+
+- **U29** — Does the ring rule extend to construction sites and repairs? ADR 0022 retires ring-laid-once, walk-stands and gather re-targets for gathering only: the ring, the re-seat ban and the re-target (nearest_like/nearest_like_free, STALLED_TICKS = 40) all live in the Task::Gather arm (crates/sim/src/world/step.rs:874, 1552-1730). The build arm has no ring, seat or refusal count, so "laid once" holds for 

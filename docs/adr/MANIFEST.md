@@ -1,6 +1,6 @@
 # ADR manifest (migration in progress)
 
-One row per old D-id. A bank row is deleted when its ADR is signed (owner rule 2026-11-26); this manifest keeps the mapping so the deletion is traceable. D13's row was deleted with ADR 0003 (correction recorded there).
+Non-normative index. The rule text lives in the ADR itself: every ADR states each live rule in full sentences, with D-ids as parenthetical aliases only, and any cross-ADR reference restates the rule in one sentence instead of a bare id (owner rule 2026-11-28). If a gloss in this table disagrees with its ADR, the gloss is wrong — fix the gloss. A bank row is deleted when its ADR is signed (owner rule 2026-11-26); this manifest keeps the mapping so the deletion is traceable. D13's row was deleted with ADR 0003 (correction recorded there).
 
 | D-id | ADR | State |
 |---|---|---|
@@ -77,7 +77,9 @@ One row per old D-id. A bank row is deleted when its ADR is signed (owner rule 2
 | D195 | `docs/adr/0021-area-leftovers-retired.md` | Signed 2026-11-27 |
 | D196 | `docs/adr/0021-area-leftovers-retired.md` | Signed 2026-11-27 |
 | D197 | `docs/adr/0021-area-leftovers-retired.md` (removed by D279's re-port, recorded here) | Signed 2026-11-27 |
-| D1–D3, D7, D11, D14, D19, D20, D23–D168, D174, D190, D201–D203, D206–D238, D240, D242–D284, D287–D288, D311–D358 | — | Pending, in trunk order |
+| D287 | `docs/adr/0022-relay-cut-gather-retarget-retired.md` | Signed 2026-11-28 |
+| D288 | `docs/adr/0022-relay-cut-gather-retarget-retired.md` (taken list kept as choice here, dead by the seat-removal decision) | Signed 2026-11-28 |
+| D1–D3, D7, D11, D14, D19, D20, D23–D168, D174, D190, D201–D203, D206–D238, D240, D242–D284, D311–D358 | — | Pending, in trunk order |
 
 Rulings made this slice:
 - ADRs numbered from 0001 in migration order (Q11 amended 2026-11-25: owner was wrong; old bank deleted at the end, so no permanent collision). Superseded 2026-11-26: bank rows are deleted on sign-off instead (owner rule), so no terminal bulk deletion.
