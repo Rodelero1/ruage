@@ -58,5 +58,6 @@ This file retires the placement line as a mechanism and records what survives as
 - [x] On sign: bank rows D169, D170, D171, D172, D173, D180, D181, D182, D186 (+4 addenda), D188, D191, D192, D199 deleted from `docs/archive/decisions-2026-11-24.md`.
 - [x] `MANIFEST.md`: per-D-id rows → 0017 (too-close half noted superseded-retired, fixed ring noted withdrawn, border gate noted partial).
 - [x] Amendment 2026-11-30: self-contained rewrite, no meaning change. Body sections carry zero row-number and zero ADR-number mentions; cross-file references restate the rule in one sentence. Crosscheck fixes folded in: count function cite moved to its current line; box-gap and stalled-ticks use-sites moved to their current lines; dead owner-record witness replaced with the guard test; capacity triple replaced with the even-spread counts and the spacing parking recorded resolved; corner derivation dropped for the measured value; search files headlined under their own project; eleven-count attributed to the owner's save; take-gate attribution moved to its own retirement.
+- [x] Resources-uniform follow-up 2026-11-30: owner-signed. Mine-exception wording removed; uniform one-tile rule stated. No meaning change.
 - [ ] `make decision-index`; regen live files (expect clean, no new orphans).
 - [ ] Review note with `## Performance` + `## Stability`; commit; push.
