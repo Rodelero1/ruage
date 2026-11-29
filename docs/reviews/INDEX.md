@@ -2,13 +2,14 @@
 
 # Review notes
 
-**359 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**360 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-11-29 (1)
+## 2026-11-29 (2)
 
 - **0018 amendment: self-contained rewrite, no meaning change** — `2026-11-29-0018-amendment.md`
+- **0018 follow-up: resources crosscheck folded in (tree-observed, code-general)** — `2026-11-29-0018-resources.md`
 
 ## 2026-11-28 (12)
 
