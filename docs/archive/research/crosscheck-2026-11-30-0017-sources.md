@@ -1,0 +1,57 @@
+# Crosscheck 0017 against sources (2026-11-30)
+
+Owner asked for a sources crosscheck of `docs/adr/0017-gather-standoff-retired.md`
+(signed 2026-11-28, not yet self-contained) before the rewrite. Evidence order per
+AGENTS.md: tree first, original game second, adjacent sources third.
+
+## 1. Tree witnesses — verdict per claim
+
+| # | 0017 claim | Verdict | Evidence |
+|---|---|---|---|
+| 1 | `tile_geometry`, `touching_place_count` (`lib.rs:1350`) | **DRIFTED (-8)** | Now `crates/sim/src/lib.rs:1342` (`touching_place_count`); module `crates/sim/src/tiles.rs:1` (D191 header holds). Rewrite: cite `lib.rs:1342`, `tiles.rs:83`. |
+| 2 | cap in `start_gather_with` (`gather.rs:338-371`) | **HOLDS (approx)** | `start_gather_with` at `crates/sim/src/world/gather.rs:288`; spread cap `touching_place_count` at `:351`, re-target/idle at `:361-371`. Range still accurate. |
+| 3 | `owned_place: None` (`step.rs:1668`) | **DRIFTED — dead cite** | Zero matches for `owned_place` in `crates/sim/src` (grep 2026-11-30). Only occurrence in tree is the string token `"owned_place"` in `crates/sim/tests/take_gate.rs:144`, where the test asserts the token is *absent* from `step.rs`. There is no live `owned_place: None` witness. Rewrite must drop it and cite the take-gate test instead. |
+| 4 | box-gap take (`step.rs:1638`) | **DRIFTED** | Box-gap block now `crates/sim/src/world/step.rs:1568-1591` (`box_gap_sq` at `:1572`, `at_node` at `:1591`); take arm at `:1662-1683`. Rewrite: cite `:1568-1591`. |
+| 5 | `STALLED_TICKS` (`step.rs:922,1722-1740`) | **HALF-DRIFTED** | Definition `step.rs:922` holds exactly. Usage moved: refusal-count arm now `step.rs:1601-1632` (`STALLED_TICKS` read at `:1616`). Second cite stale. |
+| 6 | `nearest_like_free` (`gather.rs:41`) | **CONFIRMED** | `crates/sim/src/world/gather.rs:41` exact; rule comment (D182) at `:39-40`. |
+| 7 | `seed.rs:412` tile_centre | **CONFIRMED** | `crates/sim/src/world/seed.rs:412` exact (`self.tile_centre((node.x, node.y))`), D172 comment at `:407-412`. |
+| 8 | Deleted mechanism: `standoff_point`, `Standoff`, `gather_place` book, `GATHER_RING_SLOTS` — zero matches in `crates/sim/src` outside history comments | **CONFIRMED with qualification** | `GATHER_RING_SLOTS` / `gather_place` / `Standoff` (type): zero matches in `crates/` src. `standoff_point`: two live comment mentions at `gather.rs:503,505`, both inside a D293/D285 history comment ("used to end on a private seat"), plus prose in `crates/sim/tests/gather_standoff_rule.rs:285`. No live code. Qualification for rewrite: say "no live code; two history comments name it" rather than bare "zero matches". |
+| 9 | Capacity numbers: "eleven places for a 0.2 body, six for 0.4, forty-one for 0.05" (story item 11) | **DRIFTED — stale algorithm** | Current `tiles.rs:70-113` uses even-spread + chord check, not the greedy walk that produced 11/6/41. Code comments now state: outline 5.257 tiles, **thirteen** at 0.4 arithmetic (`tiles.rs:74-76`), stepped down to **12** by the chord rule and **7** at 0.66 (`tiles.rs:103-105`); `lib.rs:1338-1340` says "seven for a villager on one tile". The 11/6/41 triple belongs to the deleted greedy implementation. Rewrite must use 13→12 / 7. |
+| 10 | "0.94 at a corner (`0.5·√2 + 0.2`)" (story item 13, What-survives) | **WRONG ARITHMETIC, RIGHT MEASUREMENT** | `0.5·√2 + 0.2 = 0.707 + 0.2 = 0.907`, not 0.94. The 0.935 figure is the *measured* save value (`behaviour-diff.md` register row 28; save-format research below), not the output of that sum. `tiles.rs:8-10` itself says **0.99** at corners. Rewrite: "measured 0.935; corner-geometry sum is 0.907" — do not present 0.94 as derived. |
+| 11 | "game shows ~0.66 spacing, geometry gives eleven places — numbers not the same claim" (story item 13, open) | **SUPERSEDED BY CODE** | D199 parked it as open, but the tree has since adopted 0.66: `GATHER_SPACING_MILLI = 660` (`lib.rs:1363`) with comment "Seven places on the touching envelope is also what those saves show" (`lib.rs:1359-1362`). The rewrite should record the parking as *resolved* (spacing 0.66 adopted, seven places), not still open. |
+| 12 | Story numbers spot-check (items 4, 12) | **CONFIRMED** | D172 row (pre-sign-off bank): "entities 137 -> 153, repaths 144 -> 24". D192 row: "repaths 240 -> 409 (+70%)". Both quoted verbatim from `git show 2f69d4e^:docs/archive/decisions-2026-11-24.md`. Items 1-3, 5-10 likewise track their rows. |
+
+## 2. Original game (second rung)
+
+- **Resource types in saves: CONFIRMED all three.** `docs/archive/research/save-format.md:293-295`: tree `0.641, 0.701 x3, 0.935 x3` (mean 0.793), mine identical (0.793), bush `0.702 x3, 0.760, 0.936 x3` (mean 0.811); closest pair 0.661–0.663 every save. ADR item 13's "tree/mine/bush" and means match. One body per save at 1.054 unexplained — recorded in D199 row, ADR carries it. Holds.
+- **0.7 edge arithmetic: CONFIRMED.** D169 row: dat `radius[0]` 0.2 villager + 0.5 tree/bush/mine = 0.70. Dat radii corroborated in `movement-in-the-binary.md:489-503` (radius quadruple) and behaviour-diff row 28 (verdict **same**, "measured off the game, not read").
+- **0.94 corner arithmetic: WRONG (see #10).** Neither 0.94 nor the file's 0.99 equals `0.5√2+0.2 = 0.907`. The save measurement (0.935) is what it is; the derivation parenthetical must go.
+- **0.66 spacing vs eleven places: stated correctly as D199 left it, but stale against code (see #11).** D199 row: "game shows seven to eight bodies at 0.66 spacing; D192's geometry gives eleven places... recorded in next-step rather than resolved." ADR faithfully reports the parked state; the rewrite should report the resolution (0.66 adopted in code).
+- **Owner screenshots/verdicts (D169/D173/D180/D181/D182): CONFIRMED present** in pre-sign-off bank rows (read via `git show 2f69d4e^`): two screenshots (D169), three screenshots + piling/forage/flicker (D173), settle-speed cause 16,000 vs 800 (D180), overlap + forage-at-distance quotes (D181), verbatim half-diameter rule (D182). No drift.
+
+## 3. Adjacent sources (third rung) — verdict per cite
+
+| 0017 cite | Verdict |
+|---|---|
+| Decomp "silent on gather/work/speed — stubs only" (`prior-art.md:38`) | **CONFIRMED substance, DRIFTED line number.** The stub finding is real: `docs/prior-art.md` 2026-11-17 section "The decompilation is not an oracle for movement speed" — `unit_action_movement.cpp` 29 lines, `unit_action_movement_ops.cpp` 47, no speed/velocity/acceleration code; `gather-seating-evidence.md:9-10` confirms "no gather or work code at all — the unit-action files are 16–47-line stubs". But `prior-art.md:38` points at the aoc-reference-data roster section (file has grown; section is now near line 2260). Rewrite: cite the section title, not the line. |
+| "Openaok (`librematch/genie`): `gather_search.rs`/`closest_resource.rs` give the same-kind next-source search shape (D291's basis)" | **MISLABELLED — it is genie, not openaok.** The files are `librematch/genie`'s (`crates/engine/genie-core/src/gathering/gather_search.rs`, `closest_resource.rs`), correctly parenthesised but wrongly headlined "Openaok". Openaok is `Zaydme/openaok` (MIT, 60 Hz, Traffic/KeptApart — `prior-art.md:316-333`, 2026-11-28 survey). The same-kind search shape exists in genie (`prior-art.md:458-465` U22 contract; `behaviour-diff.md` row 24). Rewrite: headline "genie". Note the tick/building mismatch rule (`prior-art.md:106-109`): genie is DE build 158041, facts only, never copied — 0018 already carries this hedge; mirror it. |
+| "Community: eleven-on-a-bush observed, no cap documented (D186 addendum 4)" | **MISATTRIBUTED.** Eleven-on-a-bush came from the **owner's own bush save**, not the community: D188 row ("his bush save showed eleven men on one bush"), D186-addendum-4 context. Community material in `gather-seating-evidence.md:22-35` is Capoch/bump-and-stand, corner-tree re-target, wedged-villager reports — no eleven count. Rewrite: attribute eleven to the owner's save (D188), keep community cites to the three report kinds in `gather-seating-evidence.md`. |
+| "Deck (Klinger's): pathfinding only, silent on seating — nothing found" | **CONFIRMED as absence.** `prior-art.md:2331` (2026-11-28 survey): Klinger deck = "shrink-to-point/expand-obstructions, radius expansion approach (pp. 23/65/83 — one line)". No seating content anywhere. Stating absence is correct; keep. |
+| "`gather-seating-evidence.md` Q1: the taken list is ours" | **CONFIRMED.** File lines 39-42: "The taken list is ours, not the game's... a deliberate difference". Correctly cited as basis for D293. |
+| "`movement-in-the-binary.md`: collision block has no seating" | **CONFIRMED as absence.** The file's collision-block reads (2026-11-13/14/16) enumerate target/non-target/non-past/past + pause/repath arms (`movement-in-the-binary.md:122-153, 253-301`); no seat/place loop appears. The file never claims to have searched for seating explicitly, so "no seating read there" is absence-of-evidence, correctly hedged by 0017's "nothing found, recorded" only if the rewrite keeps the hedge. |
+
+## 4. Conflict with signed amended 0018
+
+- 0017 "What survives" bullet 3: "**A refused square answers same-kind**, never with a shove (D182's second half, kept by D204, D291)... Full story belongs to ADR 0018." 0018 (amended) item 7 + survives bullet restate the re-target fully. **No conflict** — but the rewrite must restate the rule in one sentence with zero row numbers (0018 amendment rule), i.e. it cannot keep "(D182's second half, kept by D204, D291)". Both files may state the rule; 0018 owns the story.
+- 0017 story-item-7 line and "What survives" bullet 4: "the take is gated on the boxes touching (**D293**, recorded here, retired there)" vs "**D285/D286** — stand, later tranche". **MISATTRIBUTION TO FIX.** D293 (no seats / press-in) retired in 0018; the box-gap take rule is D285/D286, retired in 0020 (`docs/adr/0020-*`, deletes D285/D286; 0018 commitments: "the take rule lives in its own retirement, which restates it in full; this file states only the crowd half"). 0017 pins the take gate on the wrong D-number. Rewrite ownership: **take-gate → 0020** (cite box-gap rule in one sentence, no numbers); **no-seats → 0018**; 0017 keeps only the retirement of the placement mechanism (D171/D173/D180/D181/D182-cap/D186/D188-seats/D192-gate) plus the geometry module as the surviving measuring tool.
+- 0017 story item for D192's gate vs D285's box gap ("Disagreements parked": "D192's gate vs D285's box gap — D285's row stands for its tranche; this ADR retires D192's gate claim only"). **CONFIRMED correct** and compatible with 0020. Keep in rewrite.
+
+## Rewrite checklist (what must change)
+
+1. Drop `owned_place: None (step.rs:1668)` witness; cite `take_gate.rs:144` dead-predicate test instead.
+2. Update drifted cites: `lib.rs:1342`, `step.rs:1568-1591`, `STALLED_TICKS` use-site `step.rs:1601-1632`, `prior-art.md` section title not `:38`.
+3. Replace 11/6/41 capacity triple with current spread counts (13 arithmetic → 12 chord-checked at 0.4; 7 at 0.66); record 0.66 parking as resolved, not open.
+4. Fix corner arithmetic: measured 0.935; `0.5√2+0.2 = 0.907`. Drop "0.94 derived".
+5. Fix labels: genie (not openaok) for `gather_search.rs`/`closest_resource.rs`; eleven-on-a-bush is the owner's save, not community.
+6. Fix take-gate attribution: D285/D286 → 0020; D293 → 0018. 0017 owns the placement-mechanism retirement only.
+7. Follow 0018 amendment format: body sections carry zero row/ADR numbers; one-sentence restatements for cross-file rules.
