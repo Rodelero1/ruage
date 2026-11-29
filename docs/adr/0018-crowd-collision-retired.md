@@ -54,5 +54,6 @@ This file retires the crowd and collision line as argued, and adopts the conditi
 - [x] On sign: bank rows D200a, D200, D204, D205, D289–D295 deleted from `docs/archive/decisions-2026-11-24.md`.
 - [x] `MANIFEST.md`: per-D-id rows → 0018 (first-landing noted superseded-retired; no-pushing noted partial: nudge half superseded by the later pathing adoption, re-target stands here; right-of-way noted built-but-not-landable as written — carried).
 - [x] Amendment 2026-11-29: self-contained rewrite, no meaning change. Body sections carry zero row-number and zero ADR-number mentions; cross-file references restate the rule in one sentence.
+- [x] Resources follow-up 2026-11-29: owner-signed. Tree-observed scope stated, pause numbers restored, non-wood gap parked. No meaning change.
 - [ ] `make decision-index`; regen live files (expect clean, no new orphans).
 - [ ] Review note with `## Performance` + `## Stability`; commit; push.
