@@ -9,8 +9,13 @@ lands the regression test and the address citation, not a port.*
 - New test `segment_blocked_by_body_reroutes`
   (`crates/sim/tests/geometry_movers.rs`): straight corridor (4,5)->(12,5) on
   open ground, friend seated mid-segment at (8,5) as a grown box (half 4,000 +
-  reach 4,000). Asserts the route bends (3 waypoints, not the straight leg),
-  still reaches the exact goal, and certifies clean against the grown body.
+  reach 4,000). Asserts the route bends (exactly 3 waypoints, not the straight
+  leg), still reaches the exact goal, and certifies the *walked* polyline —
+  `from` prepended before `verify_path`, mirroring `ground.rs:469-471`,
+  since `route_with` strips the standing point (`ground.rs:552-554`) and a
+  bare route has no entry leg to certify. Fix round 1 hardened both: the
+  committed test first certified the bare route (entry leg uncertified) and
+  asserted only `> 1`; both corrected, `== 3` stable across reruns.
 - No production change. The brief assumed the old tree's body-blind
   `chain_leg` (`docs/divergence-register.md` §1, D350); the New Way slice
   (`aafb740`) deleted the tier with it. The geometric solver's segment test

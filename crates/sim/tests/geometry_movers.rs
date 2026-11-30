@@ -227,9 +227,10 @@ fn segment_blocked_by_body_reroutes() {
     let route = ground
         .route_avoiding(SCALE, from_pt(), to_pt(), REACH, &[body], true)
         .expect("the solver always answers");
-    // The route bends round the body: more than the straight leg survives.
-    assert!(
-        route.len() > 1,
+    // The route bends round the body: the straight leg becomes three waypoints.
+    assert_eq!(
+        route.len(),
+        3,
         "a body mid-segment bends the route, it does not walk straight through: {route:?}"
     );
     assert_eq!(
@@ -242,10 +243,11 @@ fn segment_blocked_by_body_reroutes() {
         half: body.half,
         reach: body.reach.max(REACH),
     }];
-    let raw: Vec<(i64, i64)> = route
-        .iter()
-        .map(|point| (point.0.raw(), point.1.raw()))
-        .collect();
+    // The walked polyline starts where the body stands: the route holds only the
+    // waypoints ahead (`ground.rs:552-554` strips `from`), so the entry leg is
+    // certified by prepending it, mirroring `ground.rs:469-471`.
+    let mut raw: Vec<(i64, i64)> = vec![(from_pt().0.raw(), from_pt().1.raw())];
+    raw.extend(route.iter().map(|point| (point.0.raw(), point.1.raw())));
     assert!(
         verify_path(&raw, &grown).is_none(),
         "no leg passes through the seated body: {route:?}"
