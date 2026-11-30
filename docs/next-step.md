@@ -1,16 +1,18 @@
-# OPEN — next tranche: ADR 0017 amendment (self-contained rewrite)
+# OPEN — defect program: empty the divergence register (owner, 2026-11-30)
 
-**Where this stands:** ADRs 0001–0022 signed; 0018 amended self-contained 2026-11-29 (commit `c05f59f`) plus a same-day resources-crosscheck follow-up (tree-observed, code-general; pause numbers restored). Working repo `/app/ruage` on `main`/`adr-migration` (the `62611f` worktree pointer is broken after the reboot — work directly in `/app/ruage`).
+**Where this stands:** 0014 amended self-contained + trimmed (`86a1de5`, both branches, pushed). Owner redirected the program: drop the diverging rulings, record AI/mod support as the far-side goal, work the DEFECT table top to bottom. Register: 13 DEFECT rows (2 new: crowd separation, routing engine), 5 OURS rows left (2 revoked, rest read "the same" or are project shape).
 
-**Prior implementation (what 0017's rules describe, not changes):**
-- No per-man seats: gather arm hands out no places; take when box is against node; refusal counting (`STALLED_TICKS = 40`, `step.rs:922`) and spent-node re-tasks to nearest same-column node (`gather.rs:nearest_like/nearest_like_free`).
-- Pins: `working_men_never_move`, `no_pushing` (2/2), `retarget`. Baseline 942/2/23 (reds 2 known pre-existing `modifiers` Town-Watch).
+**Prior implementation (defect row 1 — the plan's body test, not changes):**
+- Ours blocks a tile only when its CENTRE is inside a stander's grown box; the game stamps every tile the box touches (rect clamped to indices). Register cites `FUN_007f9d80` → `FUN_007f9b70` → `FUN_007f6ff0`.
+- Constraint: D349's third clause (`has_route && moved`) stays — dropping it replanned every crowd. The port must not re-break that.
+- Crosscheck (HD binary reads, DE genie port, our test location + port sketch) running in background → `docs/archive/research/crosscheck-2026-11-30-plan-body-test.md`. Implement test-first only after it lands and the owner rules.
 
-**Format rule (owner, 2026-11-28):** ADR bodies state every live rule in full sentences — zero D-id or ADR-number mentions in content sections. Ids only in the title's own number, Status line, sign-off checklist, and MANIFEST (non-normative; gloss disagreeing with its ADR is fixed at the gloss).
+**Format rules in force:** ADR bodies zero D-id/ADR-number; retirement files keep live rules + divergence pointers only (owner 2026-11-30: cut the old way); register rows carry sources; U30 (AI + mod support) starts only when the register is empty.
 
 **To do, in order:**
-1. Rewrite `docs/adr/0017-gather-standoff-retired.md` self-contained (worst remaining: 33 ref-lines). Keep Signed + amendment note, no re-verdict.
-2. Verify: body-section id grep ZERO; pins green; review note with Performance + Stability; regen review INDEX.
-3. Commit by name, branches level, push. Leave `docs/next-step.md` for the owner to `/compact`.
+1. Read the crosscheck note when it lands; verify its tree cites.
+2. Write the failing test first (centre-vs-touch tile case), watched failing.
+3. Port the stamp rule test-first; full suite + review note with Performance + Stability.
+4. Commit by name, branches level, push. Leave this file for the owner to `/compact`.
 
-No SPEC file in this tree (cited by section only); no changelog file (review notes + bank rows are the changelog).
+No SPEC file in this tree (cited by section only); no changelog file (review notes + register rows are the changelog).

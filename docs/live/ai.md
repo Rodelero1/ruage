@@ -300,3 +300,7 @@ original; disabled rules are extracted too; **pass condition is a working econom
    through Feudal, market + blacksmith for Castle with two builders); and the same seed reproduces the same match.
 8. **Pass condition**: a working economy and a military training queue that fills and empties. Victory is not a condition.
 
+
+## Open questions (U-register, this area)
+
+- **U30** — After the divergence register empties: extend the engine's AI and mod support. Recorded 2026-11-30 as the far-side goal — no design, no slice, no evidence yet. Starts only when the register is empty; until then no AI or mod-support claim may borrow this row.

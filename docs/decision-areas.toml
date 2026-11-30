@@ -48,6 +48,7 @@ U26 = "Economy"
 U27 = "Pathfinding & movement"
 U28 = "Pathfinding & movement"
 U29 = "Buildings & construction"
+U30 = "AI"
 
 [area]
 D1 = "Project process"
