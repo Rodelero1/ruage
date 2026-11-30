@@ -200,7 +200,165 @@ fn a_nonzero_reach_walk_builds_no_pyramid() {
     );
 }
 
-/// **A body seated mid-segment bends the route round it** (DE-pathfinding Task 2).
+/// **A sealed full-height wall stops a 56-tile walk beside it** (DE-pathfinding Task 5).
+///
+/// The routing-engine slice: the old tree chose per mover between the flat
+/// search and the four-level tier above 16 tiles (D306/D338/D347); the New Way
+/// deleted the tier and every mover routes through the geometric solver, with
+/// the map's border as walls in the rect source (`ground.rs:344-354`) and the
+/// search-area rect bounding the walk (`geometry.rs:612-627`). No owner pick
+/// between solver-kept and a PathingSystem port is on record, and no port is
+/// derivable from the Task 1 table (`0x141077870`'s arg dataflow is unread at
+/// its three epilogue call sites; the HD parent path is refuted - zero
+/// `AddFuture` strings in exe and dump), so the honest product is this pin:
+/// a walk longer than the old 16-tile gate meets a wall sealed edge to edge
+/// and stops beside it - `Closest`, not a wander, not through.
+#[test]
+fn long_walk_sealed_wall_stops_beside_it() {
+    let ground = open_ground_64();
+    // Full-height wall at x = 30, tile-sized rects at tile spacing: grown by
+    // the mover's reach they overlap into one solid mass, and the border
+    // strips seal it to both map edges.
+    let wall: Vec<Clear> = (0..16).map(|y| tile_box(30, y)).collect();
+    const REACH: i64 = 4_000;
+    let route = ground
+        .route_avoiding(SCALE, from_pt(), centre(60, 5), REACH, &wall, true)
+        .expect("the solver always answers");
+    // GREEN: the answer is one standoff point beside the wall - `Closest`,
+    // not a wander and not through. The solver stops on the grown face and
+    // the settle arm stands it on its own tile's centre (tile 29).
+    assert_eq!(
+        route.len(),
+        1,
+        "no wandering: one standoff point: {route:?}"
+    );
+    assert_eq!(
+        *route.last().unwrap(),
+        centre(29, 5),
+        "settled on the near tile's centre, beside the wall: {route:?}"
+    );
+    // On the near side of the grown face (wall face at x = 610000 - 14000)
+    // and within two tiles of it: near the walk, not wandered off.
+    let face = 30 * SCALE + SCALE / 2 - (SCALE / 2 + REACH);
+    let last_x = route.last().unwrap().0.raw();
+    assert!(
+        last_x < face,
+        "stays on the near side of the face: {route:?}"
+    );
+    assert!(
+        face - last_x <= 2 * SCALE,
+        "stops beside the wall it was sent to: {route:?}"
+    );
+    // Never through blocked: the walked polyline (from prepended, mirroring
+    // `ground.rs:469-471`) certifies clean against the grown wall.
+    let grown: Vec<Clear> = wall
+        .iter()
+        .map(|clear| Clear {
+            at: clear.at,
+            half: clear.half,
+            reach: clear.reach.max(REACH),
+        })
+        .collect();
+    let mut raw: Vec<(i64, i64)> = vec![(from_pt().0.raw(), from_pt().1.raw())];
+    raw.extend(route.iter().map(|point| (point.0.raw(), point.1.raw())));
+    assert!(
+        verify_path(&raw, &grown).is_none(),
+        "no leg passes through the sealed wall: {route:?}"
+    );
+    // Stays near the walk: every waypoint inside the solver's search-area
+    // bound, the from/to box plus one 8-tile expansion (`geometry.rs:614`).
+    for point in &raw {
+        assert!(
+            from_pt().0.raw().min(centre(60, 5).0.raw()) - 8 * SCALE <= point.0
+                && point.0 <= from_pt().0.raw().max(centre(60, 5).0.raw()) + 8 * SCALE
+                && from_pt().1.raw().min(centre(60, 5).1.raw()) - 8 * SCALE <= point.1
+                && point.1 <= from_pt().1.raw().max(centre(60, 5).1.raw()) + 8 * SCALE,
+            "waypoint stays near the walk: {point:?} in {route:?}"
+        );
+    }
+    // One engine: the walk above the old 16-tile gate builds no pyramid.
+    assert_eq!(ground.pyramid_builds(), 0);
+}
+
+/// **A goal sealed in a ring is answered beside the ring** (DE-pathfinding Task 5).
+///
+/// Same engine question as the wall test, goal-side shape: the walk is long
+/// (56 tiles, past the old 16-tile gate), the goal sits inside a sealed ring,
+/// and the answer is the nearest approach - `Closest`, not a wander round the
+/// map looking for a way in.
+#[test]
+fn long_walk_sealed_goal_stops_beside_it() {
+    let ground = open_ground_64();
+    // Ring x 58..=62, y 3..=7 round the goal tile (60,5), tile-sized rects:
+    // grown by the mover's reach they overlap into a sealed mass.
+    let mut ring: Vec<Clear> = Vec::new();
+    for x in 58..=62 {
+        for y in 3..=7 {
+            if x == 60 && y == 5 {
+                continue;
+            }
+            ring.push(tile_box(x, y));
+        }
+    }
+    const REACH: i64 = 4_000;
+    let route = ground
+        .route_avoiding(SCALE, from_pt(), centre(60, 5), REACH, &ring, true)
+        .expect("the solver always answers");
+    // GREEN: the solver's own verdict is `Closest` - the goal sits inside a
+    // grown mass, so the answer is the nearest approach, kept, not rewound.
+    let verdict = solve(SCALE, from_pt(), centre(60, 5), REACH, &ring, &[], true);
+    assert!(
+        matches!(verdict, WayRoute::Closest(_)),
+        "a sealed goal answers Closest, it does not wander: {verdict:?}"
+    );
+    // One standoff point on the near tile's centre (tile 57), on the near
+    // side of the grown ring face (face at x = 1170000 - 14000) and within
+    // two tiles of it.
+    assert_eq!(
+        route.len(),
+        1,
+        "no wandering: one standoff point: {route:?}"
+    );
+    assert_eq!(
+        *route.last().unwrap(),
+        centre(57, 5),
+        "settled on the near tile's centre, beside the ring: {route:?}"
+    );
+    let face = 58 * SCALE + SCALE / 2 - (SCALE / 2 + REACH);
+    let last_x = route.last().unwrap().0.raw();
+    assert!(
+        last_x < face,
+        "stays on the near side of the face: {route:?}"
+    );
+    assert!(
+        face - last_x <= 2 * SCALE,
+        "stops beside the ring it was sent to: {route:?}"
+    );
+    let grown: Vec<Clear> = ring
+        .iter()
+        .map(|clear| Clear {
+            at: clear.at,
+            half: clear.half,
+            reach: clear.reach.max(REACH),
+        })
+        .collect();
+    let mut raw: Vec<(i64, i64)> = vec![(from_pt().0.raw(), from_pt().1.raw())];
+    raw.extend(route.iter().map(|point| (point.0.raw(), point.1.raw())));
+    assert!(
+        verify_path(&raw, &grown).is_none(),
+        "no leg passes through the sealed ring: {route:?}"
+    );
+    for point in &raw {
+        assert!(
+            from_pt().0.raw().min(centre(60, 5).0.raw()) - 8 * SCALE <= point.0
+                && point.0 <= from_pt().0.raw().max(centre(60, 5).0.raw()) + 8 * SCALE
+                && from_pt().1.raw().min(centre(60, 5).1.raw()) - 8 * SCALE <= point.1
+                && point.1 <= from_pt().1.raw().max(centre(60, 5).1.raw()) + 8 * SCALE,
+            "waypoint stays near the walk: {point:?} in {route:?}"
+        );
+    }
+    assert_eq!(ground.pyramid_builds(), 0);
+}
 ///
 /// The HD segment test walks the object system's buckets, so bodies are in it:
 /// `FUN_008acf20` keeps the two-index smoothing pass, `FUN_00840c60` is the
