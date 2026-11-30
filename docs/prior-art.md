@@ -31,6 +31,33 @@ comes back to life is caught on the day it moves, rather than up to a fortnight 
 - `/opt/data/scripts/prior_art_watch.py` is a **shim** that runs the repo copy. It exists because the
   scheduler requires its scripts in its own directory; it must stay a shim or the two copies drift.
 
+## 2026-11-30 — the monthly sweep: eight candidates, one worth a watch, none an engine to adopt
+
+No watched project was due: the gate checked all **15** at 09:00 and printed no project line, and
+`build/prior-art-state.json` carries a 09:00 look for every one of them. What follows is the monthly **discovery**
+sweep, which found **26** repositories the list has never held and printed the newest **8**. The other **18** were not
+printed and were not marked seen, so they return next month rather than vanishing; the state file gained exactly the
+eight keys below and nothing else.
+
+- **`shellbear/aoe2-web`** — 5*, C++, **NOASSERTION**, created 2026-11-29, **4,805 KB**. A C++ reconstruction of the
+  *program* of HD 5.8 built for the browser with Emscripten; its README says each function carries the address it has
+  in the original. **The one worth watching**: that address-to-name map is what our Ghidra work builds by hand, and
+  HD 5.8 is our exact target. The licence is unusable — `NOTICE.md` says not for commercial use, and there is no SPDX
+  id — so it is a reading source only, never code; the browser target is not ours either.
+- **`Vitrie32/wololoader`** — 0*, C, **MIT**, **3,840 KB**. A `version.dll` mod loader for HD **5.8** that adds civs
+  from **id 35 up**, custom resources, Lua and an in-game Mods screen. It sits close to D17's question — what a content
+  pack must be able to express — but it extends the original exe rather than a from-scratch engine. Second on the list.
+- **`Dreamaker12313/OpenAok-HD`** — 1*, C++, **MIT**, **60,055 KB**. Not a new engine: GitHub's record shows it was
+  created 2026-11-23 from `Dreamaker12313/OpenAok`, itself a fork of **`Zaydme/openaok`** (already watched), and its
+  README is an Android touch front end over that engine. Watch upstream, not the port.
+- The rest are tools, not engines: `198agk/AoE2DEModWorkshop` (0*, Python, a DE mod workshop, NOASSERTION),
+  `thbrown/aoe2-de-random-elo` (7*, JS, a DE match picker), `ZetaTwo/aoe2-replay-packer` (3*, TS, a replay zip
+  builder), `cberes/javascript-projects` (0*, GPL-3.0, unrelated exercises), `ExteriorForeman/aoe2-de-2026` (1*, no
+  licence, reads as a listing page for a paid build).
+
+**No U-number answered and no recorded decision changed**; the watchlist is unchanged until the owner rules on the
+sweep.
+
 ## 2026-11-27 — a roster move between two teams, and the identity table's shared id 753
 
 **`SiegeEngineers/aoc-reference-data`, one commit (`e39f3dec` -> `73717b3d`, titled "update", 2026-11-27 02:39 UTC),
