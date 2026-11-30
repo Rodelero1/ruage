@@ -104,6 +104,39 @@ clean. `cargo fmt --check`: clean (after `cargo fmt`).
   crowd (register's crowd-separation DEFECT row — still open, out of this
   slice's gather scope).
 
+## Fix round 1/5 (2026-11-30, same day)
+
+The review returned Spec FAIL on the pin: the pair fixture's seat-disabled
+run stayed green (negative control), so as an arrival-rule pin it did not
+discriminate, and the red it cited was a different fixture's history. Fixed:
+
+- **Discriminating fixture committed**: `crew_separates_in_a_crowd_race`
+  (`gather_press_in.rs`) - twelve men ring one tree at distance three,
+  ordered the same tick, 6,000 ticks. Overlap is the seat's own trigger
+  (Chebyshev `dx < own + his && dy < own + his` per taking pair).
+- **Watched FAIL (seat call disabled, temporary local edit, restored)**:
+  `assertion 'left == right' failed: two men taking from one tree overlapped
+  on 5934 taking-pair ticks`, deepest 7,491 raw against the 8,000 two bodies
+  need. **PASS (seat live)**: `3 passed` (pair pin, press-in, race), overlap
+  0, deepest 8,000 (touching, legal). The pair fixture is kept green as the
+  assignment-level pin; the race is the gate.
+- **Important 1 closed by measurement, not appeal**: a radial random-side
+  variant of the seat (temporary env-gated hook delegating to `place_apart`,
+  removed after the run) keeps separation (overlap 0) but costs **29% of
+  taking-pair volume** in the race fixture (88,498 vs 123,982). The D357
+  "pulls men off the face" defect is re-measured in this slice: the face
+  clamp stays because the number says so. The note's "would REGRESS" above is
+  superseded by this paragraph.
+- **Important 2 filed, not sneaked**: the 50-tries/terrain-refusal gap is now
+  **U31** (`docs/mechanics/README.md`, `docs/decision-areas.toml`:
+  "Pathfinding & movement") - the full procedure stays unported until game
+  evidence or a binary re-derivation rules it. No production change here.
+- **Important 3 stands**: binary grounding is presence-and-shape (ImageBase
+  `0x400000`, code at `0x6699A0`, dispatch chain at `0x6697C0`), no literal
+  re-derived; D357 remains the cited source.
+- `tools/test_decisions.py`: 72/73 both before and after the U31 filing (the
+  one failure is pre-existing dangling-D corpus, identical at BASE).
+
 ## My own errors, in order
 
 1. First red attempt (seat disabled) stayed green — I had assumed the seat

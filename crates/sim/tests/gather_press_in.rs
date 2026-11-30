@@ -199,6 +199,12 @@ base_id = 448
 /// The same opening position as `world_of`, but the units come from
 /// `INLINE_UNITS`, so the pin below runs where the generated pack is absent.
 fn world_with_inline_units() -> World {
+    world_with_inline_units_on(MAP)
+}
+
+/// `world_with_inline_units` on an explicit map text, for fixtures whose
+/// geometry differs (a crowd needs a bigger room than a pair).
+fn world_with_inline_units_on(map_text: &str) -> World {
     let resources = common::present(
         &repo("config/resources.toml"),
         ruage_data::load_resources_file,
@@ -206,7 +212,7 @@ fn world_with_inline_units() -> World {
     let settings: Settings = common::present(&repo("config/sim.toml"), ruage_data::load_sim_file);
     let map: Map = common::must(
         "load_map_str",
-        ruage_data::load_map_str(MAP, "press.toml", &resources),
+        ruage_data::load_map_str(map_text, "press.toml", &resources),
     );
     let economy: Economy =
         common::present(&repo("config/economy.toml"), ruage_data::load_economy_file);
@@ -372,5 +378,151 @@ fn crew_separates_on_assignment() {
          - an arriving man is stepped out by the pair's radii plus a hundredth (D356, `func_002699A0`)",
         closest as f64 / scale as f64,
         need as f64 / scale as f64
+    );
+}
+
+/// One tree at (12,12) on a bigger map, with room for a crowd to race it.
+const RACE_MAP: &str = r#"
+schema = 1
+[map]
+width = 26
+height = 26
+terrain = [
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGFGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGG",
+]
+[[map.resource]]
+kind = "wood"
+amount = 500000
+hp = 0
+tiles = [[12,12]]
+[[map.town_center]]
+player = 1
+x = 1
+y = 1
+[[map.town_center]]
+player = 2
+x = 24
+y = 24
+"#;
+
+/// **A crowd race separates every arrival** - the discriminating pin for the
+/// arrival rule (`func_002699A0`, D356's ruling 1).
+///
+/// Twelve men ring one tree at distance three and are ordered onto it on the
+/// same tick. The walk alone does NOT separate this fixture: with the seat
+/// call disabled the race piles up (watched: 5,934 overlapped taking-pair
+/// ticks, deepest 7,491 raw against the 8,000 two bodies need). With the seat
+/// live, no two men taking from the tree ever overlap - overlap here is the
+/// seat's own trigger (`dx < own + his && dy < own + his`, the Chebyshev box
+/// the seat checks), so a regression in the seat goes red where the pair
+/// fixture stays green.
+///
+/// Runs without the generated pack (`world_with_inline_units_on`), so it
+/// executes on any box.
+#[test]
+fn crew_separates_in_a_crowd_race() {
+    let mut world = world_with_inline_units_on(RACE_MAP);
+    let tree = world
+        .entities()
+        .iter()
+        .find(|entity| matches!(entity.kind, EntityKind::Resource(_)))
+        .map(|entity| entity.id)
+        .expect("the tree");
+    // Three men a side, all round the tree, so every face is raced at once.
+    let ring = [
+        (15, 12),
+        (15, 13),
+        (15, 11),
+        (9, 12),
+        (9, 13),
+        (9, 11),
+        (12, 15),
+        (13, 15),
+        (11, 15),
+        (12, 9),
+        (13, 9),
+        (11, 9),
+    ];
+    let mut crew = Vec::new();
+    for (n, at) in ring.iter().enumerate() {
+        crew.push(spawn(&mut world, *at, 9_700 + n as u32));
+    }
+    for man in &crew {
+        // The ring is full by design (D186): the men the node cannot seat go
+        // idle, and the pin only constrains the men who take.
+        let _ = world.submit_checked(Command::Gather {
+            villager: *man,
+            node: tree,
+        });
+    }
+    // Long enough for the race to arrive, pile, seat, take and bank.
+    let mut taking_pairs = 0u64;
+    let mut overlap_ticks = 0u64;
+    for _ in 0..6_000 {
+        world.step().expect("stepping");
+        let taking: Vec<EntityId> = crew
+            .iter()
+            .copied()
+            .filter(|id| {
+                world.entity(*id).is_some_and(
+                    |e| matches!(e.task, Task::Gather { progress, .. } if progress.raw() > 0),
+                )
+            })
+            .collect();
+        for (i, a) in taking.iter().enumerate() {
+            for b in &taking[i + 1..] {
+                taking_pairs += 1;
+                let (pa, pb) = (
+                    world.position(*a).expect("alive"),
+                    world.position(*b).expect("alive"),
+                );
+                let (dx, dy) = (
+                    (pa.0.raw() - pb.0.raw()).abs(),
+                    (pa.1.raw() - pb.1.raw()).abs(),
+                );
+                // **Overlapped, not merely touching**: the seat's own trigger,
+                // the Chebyshev box both bodies' radii draw. Touching (a full
+                // 8,000 raw apart side by side) is legal and expected in a
+                // crowd; overlap is what the seat exists to remove.
+                let touch = world.body_radius_of(*a) + world.body_radius_of(*b);
+                if dx < touch && dy < touch {
+                    overlap_ticks += 1;
+                }
+            }
+        }
+    }
+    assert!(
+        taking_pairs > 0,
+        "nobody ever took from the tree in pairs, so the fixture measures nothing"
+    );
+    assert_eq!(
+        overlap_ticks, 0,
+        "two men taking from one tree overlapped on {overlap_ticks} taking-pair ticks - \
+         an arrival whose spot is held must be stepped out by the pair's radii plus a hundredth (D356, `func_002699A0`)"
     );
 }
