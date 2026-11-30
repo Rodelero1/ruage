@@ -46,6 +46,7 @@ only guard for that is re-reading the binary before a slice is built on a row (D
 | **D246** | a villager working a node is never nudged off his place | the same: no pushing; its own placement separation runs once, when the spot is assigned | the owner. D351 reads it narrowly: a man standing *inside* another body is re-seated, a 0.011-tile drift is not |
 | **D204** | a stalled gatherer re-targets within a resource **kind**, never across | the engine's next-source search is same-kind inside a radius; cross-kind repurposing belongs to the AI (D291) | the owner + `aoe2mc` |
 | **D17 / D18** | the engine knows kinds, not particulars; content names the numbers | the original's own tables | the project's shape, D17/D18 |
+| **New Way routing (2026-11-26)** | every route comes from the geometric solver; replays will not match footstep for footstep | tile routes from the flat search (`FUN_008007f0`) and the four-level search (`FUN_008000d0`), picked per object | the owner's full-replacement geometry design (`docs/reviews/2026-11-26-new-way.md`); only the functional gates bind — never stuck, never through blocked — not footstep parity |
 
 ## 3. What this register is for
 
