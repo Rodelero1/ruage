@@ -187,6 +187,10 @@ pub struct Entity {
     /// moved since the mover's route was planned is *past* and the collision block drops it: with the step no longer clamped
     /// against a body, that test is what ends a head-on.
     pub last_moved: u64,
+    /// **The tick this body appeared** (DE: a placed body has zero velocity, so the mesh rect stays). The tick clock alone
+    /// reads a fresh spawn as moving (`tick - 1 <= last_moved` holds on its landing tick), so without this a spawn would go
+    /// transparent for one tick. Never written after insertion: it names the spawn, not the motion.
+    pub born: u64,
 }
 
 /// What a hit is worth. Comes from `combat.toml`; the per-unit numbers come from `units.toml`.
@@ -1982,25 +1986,19 @@ impl World {
             }
             // **A body is an obstacle unless it is MOVING** (step 6, D341). The binary's clause is
             // `(local_10 <= iVar4) && (isMoving() == 0)` - *not on the mover's own list* **and** *not moving* - so movement
-            // alone drops the box, whoever owns the body; the route's own list (`param_5`) is the second clause and only ever
-            // *adds*. "Has a route" stood in for movement, which certified legs straight through a man standing at work
-            // beside his site with a route still on his books: measured, a second walker spent 19 ticks inside that
-            // builder's box (closest axis gap 0 raw).
-            // **What the code below actually asks, stated exactly** (2026-11-22, from the review): a body is dropped when it
-            // **has waypoints left AND moved on the previous tick** - not movement alone. The route half is a third clause the
-            // binary does not have, and it is deliberately conservative: a body with a spent route that is still walking (a
-            // `Task::Move` driven by the task layer's own direction, D349) stays an obstacle. Dropping the route half was tried
-            // and measured (`docs/archive/decisions-2026-11-24.md`, D349): every crowd's own boxes then made the tiles round a man unplannable.
-            // **Both halves are needed.** `velocity` is not the field - it is a fixture-only drift for idle bodies
-            // (`lib.rs:2313`) - so the movement is read from `last_moved`, which the movement pass writes for every
-            // body that took a step. The route half is what keeps a body that has *just been placed* an obstacle:
-            // `last_moved` starts at the tick it appeared, so a spawn would otherwise read as motion for one tick.
-            let has_route = self
-                .paths
-                .get(&other.id)
-                .is_some_and(|route| !route.points.is_empty());
+            // alone drops the box, and the route's own list (`param_5`) is the second clause. DE keeps the same rule with a
+            // persistent mesh rect instead of a per-search stamp: the rect is removed the instant the body moves, and a body
+            // that never moved keeps it (zero velocity). Ours reads the motion from `last_moved`, which the movement pass
+            // writes for every body that took a step - `velocity` is not the field, it is a fixture-only drift for idle
+            // bodies (`lib.rs:2313`). The tick clock reads a fresh spawn as moving, so a body that never stepped since it
+            // appeared (`last_moved == born`) stays an obstacle: that is DE's zero-velocity, not a third clause.
+            // **What the code below actually asks, stated exactly**: a body is dropped when it **moved on the previous
+            // tick and has moved since it appeared** - movement alone, no route half. A body that *just* stopped still reads
+            // as moving for one tick (plans compute before the movement pass), which the discrete tick model forces: at plan
+            // time this tick's motion is unknowable. Touching-clear is untouched (the `<=`-vs-`<` bounds row owns it).
             let moved = self.tick.saturating_sub(1) <= other.last_moved;
-            if has_route && moved {
+            let just_placed = other.last_moved == other.born;
+            if moved && !just_placed {
                 continue;
             }
             // **The box is the other body's, the reach is the mover's** (D286): `FUN_00840830` grows the query box by the
@@ -2656,6 +2654,7 @@ impl World {
             last_step: StepDecision::Idle,
             pause_remaining: 0,
             last_moved: born,
+            born,
             id,
             player,
             kind: EntityKind::Building,

@@ -464,6 +464,7 @@ impl World {
             last_step: StepDecision::Idle,
             pause_remaining: 0,
             last_moved: born,
+            born,
             id,
             player,
             kind: EntityKind::Projectile,

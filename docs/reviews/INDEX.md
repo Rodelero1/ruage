@@ -2,16 +2,17 @@
 
 # Review notes
 
-**364 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**365 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-11-30 (4)
+## 2026-11-30 (5)
 
 - **0014 amendment: self-contained rewrite with sources crosscheck folded in** — `2026-11-30-0014-amendment.md`
 - **0014 follow-up: trim the old way, replays row to the register** — `2026-11-30-0014-trim.md`
 - **0017 amendment: self-contained rewrite with sources crosscheck folded in** — `2026-11-30-0017-amendment.md`
 - **0017 follow-up: resources uniform — no mine exception** — `2026-11-30-0017-resources-uniform.md`
+- **2026-11-30 — DE plan filter: `moved`-alone plus `born` guard (row 1, option b)** — `2026-11-30-de-plan-filter.md` · now dropped when the body moved on the previous tick and has moved since it appeared (moved && !justplaced)
 
 ## 2026-11-29 (2)
 

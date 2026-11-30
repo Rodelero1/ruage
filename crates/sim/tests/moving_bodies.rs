@@ -151,3 +151,118 @@ fn a_standing_body_with_a_route_is_planned_round() {
          (closest axis gap {closest} raw, reach {reach})"
     );
 }
+
+/// **A body that stepped last tick but holds no route is not an obstacle** (DE: the mesh rect is
+/// removed while moving — no route half). B walks one tile and his route spends; A is ordered down
+/// B's column on the first tick B's route reads empty, so B stepped last tick but holds no route.
+/// Movement alone drops the box.
+///
+/// Known transient, stated not hidden: a body that *just* stopped reads as moving for one extra
+/// tick here (plans compute before the movement pass), where DE's zero-velocity already keeps it.
+/// The tick model forces that lag; no filter expression removes it.
+#[test]
+fn a_body_that_moved_without_a_route_is_not_planned_round() {
+    let Some(mut world) = fresh() else { return };
+    let scale = world.scale();
+    let (x, y) = lane(&world);
+    let speed = Fixed::from_raw(scale * 8 / 10);
+    let walker = a_villager(&mut world, (x, y), speed);
+    let stander = a_villager(&mut world, (x + 1, y), speed);
+
+    // B walks one tile onto A's future line; poll until his route is spent.
+    world
+        .submit_checked(Command::Move {
+            target: None,
+            unit: stander,
+            to: (
+                u16::try_from(x).expect("in range"),
+                u16::try_from(y + 1).expect("in range"),
+            ),
+        })
+        .expect("B walks one tile");
+    let mut waited = 0u32;
+    loop {
+        world.step().expect("stepping");
+        waited += 1;
+        if world.route_points(stander).is_empty() {
+            break;
+        }
+        assert!(waited < 400, "B never arrived beside the lane");
+    }
+
+    // A ordered three tiles south down B's column, on the tick B's route reads empty.
+    world
+        .submit_checked(Command::Move {
+            target: None,
+            unit: walker,
+            to: (
+                u16::try_from(x).expect("in range"),
+                u16::try_from(y + 3).expect("in range"),
+            ),
+        })
+        .expect("A walks down the column");
+    world.step().expect("the walk starts");
+
+    // The straight line never leaves the column; a bend round B is the old rule refusing to drop
+    // a box for a body with no route on its books.
+    let column = x * scale + scale / 2;
+    let points = world.route_points(walker);
+    assert!(
+        !points.is_empty(),
+        "A has no plan to judge (B arrived after {waited} ticks)"
+    );
+    let off: Vec<(i64, i64)> = points
+        .iter()
+        .map(|point| (point.0.raw(), point.1.raw()))
+        .filter(|(px, _)| *px != column)
+        .collect();
+    assert!(
+        off.is_empty(),
+        "A's plan bends round a body that stepped without a route: {off:?} off the column"
+    );
+}
+
+/// **A body that has never moved is an obstacle** (DE: zero velocity keeps the mesh rect; the
+/// `born` guard). A fresh spawn reads as moved by the tick clock (`tick - 1 <= last_moved` holds
+/// on its landing tick) but has never taken a step, so the box stays.
+#[test]
+fn a_just_placed_body_is_planned_round() {
+    let Some(mut world) = fresh() else { return };
+    let scale = world.scale();
+    let (x, y) = lane(&world);
+    let speed = Fixed::from_raw(scale * 8 / 10);
+    let walker = a_villager(&mut world, (x, y - 3), speed);
+    // A fresh body one tile south of the walker, on his line: landed but never stepped.
+    let fresh_body = a_villager(&mut world, (x, y), speed);
+    let _ = world.entity(fresh_body).expect("the fresh body");
+
+    world
+        .submit_checked(Command::Move {
+            target: None,
+            unit: walker,
+            to: (
+                u16::try_from(x).expect("in range"),
+                u16::try_from(y + 3).expect("in range"),
+            ),
+        })
+        .expect("a walk past the fresh body");
+    world.step().expect("the walk starts");
+
+    // The straight line runs through the fresh body's tile centre: a plan that ignores him is the
+    // spawn going transparent, which neither the old rule nor DE allows.
+    let column = x * scale + scale / 2;
+    let points = world.route_points(walker);
+    assert!(
+        !points.is_empty(),
+        "A has no plan to judge (fresh body never stepped)"
+    );
+    let off: Vec<(i64, i64)> = points
+        .iter()
+        .map(|point| (point.0.raw(), point.1.raw()))
+        .filter(|(px, _)| *px != column)
+        .collect();
+    assert!(
+        !off.is_empty(),
+        "A's plan walks straight through a body that never moved: all points on the column"
+    );
+}
