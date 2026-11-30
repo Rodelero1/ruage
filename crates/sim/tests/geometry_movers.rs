@@ -199,3 +199,55 @@ fn a_nonzero_reach_walk_builds_no_pyramid() {
         "the route stays clear of the grown water boxes: {route:?}"
     );
 }
+
+/// **A body seated mid-segment bends the route round it** (DE-pathfinding Task 2).
+///
+/// The HD segment test walks the object system's buckets, so bodies are in it:
+/// `FUN_008acf20` keeps the two-index smoothing pass, `FUN_00840c60` is the
+/// radius-grown segment test, and `FUN_00841020`/`FUN_00841220` ask each object
+/// (`docs/divergence-register.md` §1, D350). The DE counterpart is the segment
+/// test `0x14111d8e0`, called from the walk (`0x141059990`) and ActionGather
+/// (`0x140b9374c`) among 13 sites (`docs/archive/research/de-pathfinding-read-2026-11-30.md`
+/// §4); no separate DE smoothing pass was isolated, so the game's pass shape
+/// is recorded, not ported. The geometric solver's segment test (`ray_hit`
+/// over the grown boxes, read by the greedy walk and the brute-force smooth)
+/// certifies against terrain *and* bodies: a straight corridor with a friend
+/// seated mid-segment re-routes round the body instead of walking through it.
+#[test]
+fn segment_blocked_by_body_reroutes() {
+    let ground = open_ground_16();
+    // Straight corridor along row 5: (4,5) -> (12,5), friend seated mid-segment at (8,5).
+    let body = Clear {
+        at: (8 * SCALE + SCALE / 2, 5 * SCALE + SCALE / 2),
+        half: (4_000, 4_000),
+        reach: 0,
+    };
+    // The mover's own reach: the grown box is half + reach per axis (D286).
+    const REACH: i64 = 4_000;
+    let route = ground
+        .route_avoiding(SCALE, from_pt(), to_pt(), REACH, &[body], true)
+        .expect("the solver always answers");
+    // The route bends round the body: more than the straight leg survives.
+    assert!(
+        route.len() > 1,
+        "a body mid-segment bends the route, it does not walk straight through: {route:?}"
+    );
+    assert_eq!(
+        *route.last().unwrap(),
+        to_pt(),
+        "the bent route still reaches the goal: {route:?}"
+    );
+    let grown = [Clear {
+        at: body.at,
+        half: body.half,
+        reach: body.reach.max(REACH),
+    }];
+    let raw: Vec<(i64, i64)> = route
+        .iter()
+        .map(|point| (point.0.raw(), point.1.raw()))
+        .collect();
+    assert!(
+        verify_path(&raw, &grown).is_none(),
+        "no leg passes through the seated body: {route:?}"
+    );
+}
