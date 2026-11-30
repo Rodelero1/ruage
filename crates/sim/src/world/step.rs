@@ -1591,8 +1591,10 @@ impl World {
                     let at_node = body <= i128::from(step) * i128::from(step);
                     // **No seat is walked to any more** (D293, owner 2026-11-19: *"Drop it and let the crowds jam"*). The settle
                     // arm used to walk a gatherer the last half tile onto a private place round the node, one man per point, so no
-                    // two men ever pressed. The original hands out no seats: a man goes to the resource he was given, the bodies are
-                    // solid, and friends press into each other with no floor at all (D290). `at_node` (the box gap against the step,
+                    // two men ever pressed. No seat is reserved on the way in - the route ends at the resource - but the original
+                    // DOES place an arrival whose spot is already held (`func_002699A0`, D356's ruling 1: `ext_a + ext_b + 0.01`,
+                    // four sides, fifty tries), which is the seat below, not a leg of the walk. Friends press into each other with
+                    // no floor at all while moving (D290). `at_node` (the box gap against the step,
                     // D285) is what entitles him to take.
                     //
                     // **And the crowd is still spread, by the rule that spread it in the game** (D204, kept by D291: the engine may
