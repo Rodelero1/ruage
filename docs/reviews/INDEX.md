@@ -2,11 +2,11 @@
 
 # Review notes
 
-**371 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**372 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-11-30 (11)
+## 2026-11-30 (12)
 
 - **0014 follow-up: the file records what was added, not what was deleted** — `2026-11-30-0014-added-not-deleted.md` · decisions, removal mentions are redundant. Docs-only; no code touched.
 - **0014 amendment: self-contained rewrite with sources crosscheck folded in** — `2026-11-30-0014-amendment.md`
@@ -19,6 +19,7 @@ The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them b
 - **Task 3: the refinement crossing is pinned outside bodies — no port, the tier is gone** — `2026-11-30-de-refinement.md` · assume a live Levels::refine to port. It does not exist in this tree, so the
 - **Task 5: the long walk stays near the walk and answers Closest — solver kept, port filed as U32** — `2026-11-30-de-routing.md` · Tasks 2–4: the brief asks for an owner pick between solver-kept and a
 - **Task 2: the segment test sees bodies — pinned, no production change** — `2026-11-30-de-segment.md` · (routewith bodies-in-segment) is already the tree's shape, so the slice
+- **Review: U36 flip — touching collides (2026-11-30)** — `2026-11-30-u36-flip.md` · Owner ruling 2026-11-30: flip strict < to inclusive <=. DE's tile walk
 
 ## 2026-11-29 (2)
 

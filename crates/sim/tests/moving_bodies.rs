@@ -619,27 +619,30 @@ fn pause_releases_per_de() {
     );
 }
 
-/// **Row 4 — contact operator: touching is not collision (strict `<`).**
+/// **Row 4 — contact operator: touching IS collision (inclusive `<=`).**
 ///
 /// Live: `body_touches` (`lib.rs:3591`) and the body loop (`motion.rs:713`)
-/// collide only on strict overlap; the entry cut (`entry_parameter`) fires
-/// only strictly inside. HD collides on touch (four `<=`, `FUN_00840830`,
-/// re-verified Task 1 §5) plus the `+0x268` inset (register row 30,
-/// P3-blocked); DE's overlap goes float→tile→bitmask with touching-tile
-/// inclusion UNREAD. No owner pick is on record, so the live `<` stands and
-/// U36 files the gap.
+/// collide on touch; the crowded scan (`motion.rs:601`) counts a touch.
+/// HD collides on touch (four `<=`, `FUN_00840830`, re-verified Task 1 §5)
+/// plus the `+0x268` inset (register row 30, P3-blocked); DE visits the
+/// touching tile (inclusive range ends, `de-touching-trace-2026-11-30`).
+/// Owner ruled 2026-11-30: flip strict `<` to `<=` (U36 closed).
 ///
 /// Fixture: a unit-target walk down the corridor at a stander exactly
-/// `reach + one step` away, so the tenth landing sits exactly at the reach.
-/// Under `<` it is taken (arrival one tick later); under `<=` the walk ends
-/// a tick early with the mover a step short.
+/// `reach + one step` away, so the eleventh landing sits exactly at the
+/// reach. Under `<=` that landing ends the walk (arrival without moving);
+/// the mover holds the tenth landing and goes Idle, ~30 ticks early.
+/// The object side stays strict (`object_depth`, entry cut): DE's
+/// per-object arm is unread (U35) and the one-tile gap must stay passable
+/// (D306, P3-blocked).
 #[test]
 fn contact_wedge_operator() {
     let mut world = task6_world(CORRIDOR_24);
     let scale = world.scale();
     let (ax, ay) = centre(&world, 6, 11);
     // B one full step past the reach: landings march in 800s, so landing 10
-    // sits at exactly `reach` (8_000) and landing 11 is first strictly inside.
+    // sits 4 raw short of the face and landing 11 is exactly at it
+    // (dy = 8_000 exactly).
     let b_at = (ax + 8_000 + 800, ay);
     assert_eq!(b_at.0, 6 * scale + scale / 2 + 8_800);
     let a = EntityId(9_500);
@@ -664,28 +667,26 @@ fn contact_wedge_operator() {
         world.step().expect("stepping");
     }
     let pa = world.position(a).expect("a walks");
-    // Pinned (strict `<`): the exact-touch lane point is walked, not arrived
-    // at — measured (131560, 222000) after 11 ticks, arrival at the goal tile
-    // (150000, 230000) on tick 40. The `<=` build ends the walk at tick 10 on
-    // (130796, 222040), 30 ticks early — see the review note's A/B.
+    // Pinned (`<=`): the first ten landings never touch, so the path is
+    // unchanged — the mover stands 4 raw short of the grown face.
     assert_eq!(
         (pa.0.raw(), pa.1.raw()),
         (ax + 796, ay - 7_960),
-        "after 10 ticks the mover is past the lane point: touching collided early"
+        "after 10 ticks the mover is not on the lane point: the path moved"
     );
     world.step().expect("one more step");
     let pa = world.position(a).expect("a walks");
     assert_eq!(
         (pa.0.raw(), pa.1.raw()),
-        (ax + 1_560, ay - 8_000),
-        "after 11 ticks the mover holds the lane: the exact-touch landing refused it"
+        (ax + 796, ay - 7_960),
+        "after 11 ticks the mover left the lane point: touching did not hold it"
     );
     assert!(
-        matches!(
+        !matches!(
             world.entity(a).map(|entity| entity.task),
             Some(Task::Move { .. })
         ),
-        "the walk ended on an exact-touch landing: `<=` arrived 30 ticks early"
+        "the walk is still going: the exact-touch landing did not end it"
     );
 }
 

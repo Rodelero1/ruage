@@ -587,19 +587,20 @@ impl World {
             .get(&id)
             .is_some_and(|route| route.points.len() == 1);
         // Who else the landing touches, scanned once so the target rule and the goal rule below read the
-        // same list: any live unit overlapping the landing, except the mover himself and his moving mates
-        // (the path-ignore list). A body that has not moved since the route was planned counts here even
-        // though the body loop walks past it: the route cannot account for a body standing on the contact
-        // point or the goal itself, and skipping it would walk the mover into his friend. Nothing is recorded
-        // here; a refusal records its own crowd for the replan, so a mere touch does not buy a search.
+        // same list: any live unit meeting the landing (touching counts, U36 ruled 2026-11-30), except the mover
+        // himself and his moving mates (the path-ignore list). A body that has not moved since the route was
+        // planned counts here even though the body loop walks past it: the route cannot account for a body standing
+        // on the contact point or the goal itself, and skipping it would walk the mover into his friend. Nothing
+        // is recorded here; a refusal records its own crowd for the replan, so a mere touch does not buy a search
+        // unless the walk names a body (then it joins the avoid list below).
         let mut crowded: Vec<EntityId> = Vec::new();
         if touches_target || pushing || finishing {
             for other in self.entities.iter().filter(|other| {
                 other.kind == EntityKind::Unit && other.id != id && Some(other.id) != target
             }) {
                 let reach = self.reach_raw(entity.unit, other.unit);
-                if (other.position.0.raw() - landing.0.raw()).abs() >= reach
-                    || (other.position.1.raw() - landing.1.raw()).abs() >= reach
+                if (other.position.0.raw() - landing.0.raw()).abs() > reach
+                    || (other.position.1.raw() - landing.1.raw()).abs() > reach
                 {
                     continue;
                 }
@@ -708,9 +709,10 @@ impl World {
             // says the unit is shrunk to a point and everything else grown - a box. `reach` is the two halves summed, so one
             // comparison per axis is the same test. A disc is strictly smaller than the box of the same half-extent, so the
             // disc took landings the original counts as collisions: measured over an acceptance match, **4,741 of 218,920**
-            // body-steps (2.17%) sat in the difference (`collision_probe`). Overlap is strict, not touching: the inclusive
-            // `<=` and the inset are P3's slice (`+0x268`, blocked on the matching binary).
-            if dx.abs() >= reach || dy.abs() >= reach {
+            // body-steps (2.17%) sat in the difference (`collision_probe`). Touching collides (U36 ruled 2026-11-30,
+            // inclusive `<=` per HD's `FUN_00840830` and DE's inclusive tile visit): only the `+0x268` inset stays
+            // P3's slice (blocked on the matching binary).
+            if dx.abs() > reach || dy.abs() > reach {
                 continue;
             }
             // **The path-ignore list** (`0x1242`, *"That's a path ignore unit"*): the mover's own group, and only while

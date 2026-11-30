@@ -3586,12 +3586,13 @@ impl World {
 
     /// **Does a body standing at `point`, `reach` wide, touch this thing?** The grown-box test of `FUN_00840830`, which is
     /// also what *"that collision is with our target, so we're done"* is asked of. Only the target's **solid** part counts, so
-    /// a farm plot and an untouched foundation cannot be touched, and touching is not touching: the boxes must **overlap**, so
-    /// a body resting exactly at its radius is at the game's contact point and not inside it.
+    /// a farm plot and an untouched foundation cannot be touched — but touching counts: the boxes meet on the face
+    /// (U36 ruled 2026-11-30, HD's four `<=`, DE's inclusive tile visit), so a body resting exactly at its radius
+    /// is at the game's contact point and ends the walk.
     pub(crate) fn body_touches(&self, id: EntityId, point: (Fixed, Fixed), reach: i64) -> bool {
         self.solid_boxes(id).iter().any(|(centre, half)| {
-            (point.0.raw() - centre.0.raw()).abs() < half.0 + reach
-                && (point.1.raw() - centre.1.raw()).abs() < half.1 + reach
+            (point.0.raw() - centre.0.raw()).abs() <= half.0 + reach
+                && (point.1.raw() - centre.1.raw()).abs() <= half.1 + reach
         })
     }
 

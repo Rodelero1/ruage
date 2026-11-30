@@ -1,4 +1,31 @@
-# OPEN — defect row 1: plan's body filter goes DE (owner, 2026-11-30)
+# OPEN — U36 flip: touching collides (owner ruled 2026-11-30)
+
+**Where this stands:** owner ruled **flip** on U36 (DE touching-trace + HD four-`<=` agree against the live strict `<`).
+Implemented test-first 2026-11-30 (this slice): `contact_wedge_operator` rewritten to arrival-on-touch, watched RED
+(mover walked onto `(131560, 222000)` under strict), then flipped 3 production lines — `body_touches`
+(`lib.rs:3591-3594`, `<` → `<=`), crowded scan (`world/motion.rs:601-602`, `>=` → `>`), body loop
+(`world/motion.rs:713`, `>=` → `>`) — watched GREEN. Deliberately NOT flipped (ruling): the object side
+(`object_depth`, entry cut, solver `point_inside`, goal hold, spawn separation) — the trace settles range-end
+inclusivity only, not DE's per-object verdict (U35), and D306's one-tile gap must stay passable until P3 lands.
+`moving_bodies` 7/7 green pre-suite.
+
+**Prior implementation (what the slice changed):**
+- Step-time body operator was strict overlap everywhere; arrival needed strict interior.
+- Now: exact-touch landing ends a unit-target walk (mover holds the tenth landing `(130796, 222040)`, Idle, ~30
+  ticks before the old tick-40 goal arrival). First ten landings never touch, so the path is unchanged.
+
+**Records updated (this slice):** U36 row ruled/closed (`docs/mechanics/README.md:92`); U36 dropped from
+`docs/decision-areas.toml` `[unknown]`; 0025 draft contact paragraph + shared-assumption clause flipped;
+trace-note consequences closed. 0023's segment paragraph keeps one stale clause (assumed strict contact).
+
+**To do, in order:**
+1. Read the full-suite result (`/tmp/u36-suite.log`); on red beyond the known pack-absent failures, revert and report.
+2. Review note with Performance + Stability (`docs/reviews/2026-11-30-u36-flip.md`); `cargo clippy`, `cargo fmt --check`, `tools/review_check.py` gate.
+3. Commit by name (stage the review note — gate refuses crates/ changes without it), branches level, push via controller.
+4. Collect owner verdict on 0023/0024/0025 (0025 now reflects flipped `<=`); Task 7 STAGE 2.
+
+---
+
 
 **Where this stands:** register `bbca9ba` (2 revoked OURS → 2 new DEFECT rows; U30 filed). Owner ruled 2026-11-30: **pathfinding follows DE**.
 Crosscheck `docs/archive/research/crosscheck-2026-11-30-plan-body-test.md` landed, tree cites verified.
