@@ -51,6 +51,10 @@ U29 = "Buildings & construction"
 U30 = "AI"
 U31 = "Pathfinding & movement"
 U32 = "Pathfinding & movement"
+U33 = "Pathfinding & movement"
+U34 = "Pathfinding & movement"
+U35 = "Pathfinding & movement"
+U36 = "Pathfinding & movement"
 
 [area]
 D1 = "Project process"

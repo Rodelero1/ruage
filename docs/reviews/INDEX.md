@@ -2,18 +2,23 @@
 
 # Review notes
 
-**366 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**371 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-11-30 (6)
+## 2026-11-30 (11)
 
 - **0014 follow-up: the file records what was added, not what was deleted** — `2026-11-30-0014-added-not-deleted.md` · decisions, removal mentions are redundant. Docs-only; no code touched.
 - **0014 amendment: self-contained rewrite with sources crosscheck folded in** — `2026-11-30-0014-amendment.md`
 - **0014 follow-up: trim the old way, replays row to the register** — `2026-11-30-0014-trim.md`
 - **0017 amendment: self-contained rewrite with sources crosscheck folded in** — `2026-11-30-0017-amendment.md`
 - **0017 follow-up: resources uniform — no mine exception** — `2026-11-30-0017-resources-uniform.md`
+- **Arrival placement is already the rule: the pin, the probe, and the stale sentence** — `2026-11-30-de-arrival.md` · The brief assumed jam-row behavior ("expect FAIL: all men on ring tile") and
+- **Task 6 review — movement alignment: pause, margins, ignore, contact** — `2026-11-30-de-movement.md` · movement-alignment slice after the routing engine settled (Task 5) — pause
 - **2026-11-30 — DE plan filter: `moved`-alone plus `born` guard (row 1, option b)** — `2026-11-30-de-plan-filter.md` · now dropped when the body moved on the previous tick and has moved since it appeared (moved && !justplaced)
+- **Task 3: the refinement crossing is pinned outside bodies — no port, the tier is gone** — `2026-11-30-de-refinement.md` · assume a live Levels::refine to port. It does not exist in this tree, so the
+- **Task 5: the long walk stays near the walk and answers Closest — solver kept, port filed as U32** — `2026-11-30-de-routing.md` · Tasks 2–4: the brief asks for an owner pick between solver-kept and a
+- **Task 2: the segment test sees bodies — pinned, no production change** — `2026-11-30-de-segment.md` · (routewith bodies-in-segment) is already the tree's shape, so the slice
 
 ## 2026-11-29 (2)
 
