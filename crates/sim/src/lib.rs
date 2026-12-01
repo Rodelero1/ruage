@@ -1366,6 +1366,10 @@ pub fn touching_place_count(points: &[(u16, u16)], radius: i64, scale: i64) -> u
 /// also what those saves show (`docs/reviews/2026-11-13-the-standoff-is-measured.md`, D199/D202).
 pub(crate) const GATHER_SPACING_MILLI: i64 = 660;
 
+/// **The gather-action margin, in percent: 95** (U34 RULED 2026-12-01 — DE's per-site ×0.95, `+0x78` as mover-radius
+/// filed as inference; the walk stays 1.0). Integer percent keeps the tick deterministic with no float.
+pub(crate) const GATHER_MARGIN_PCT: i64 = 95;
+
 /// [`GATHER_SPACING_MILLI`] in raw units, at this world's scale.
 pub(crate) fn spacing(scale: i64) -> i64 {
     (scale * GATHER_SPACING_MILLI / 1000).max(1)
@@ -3341,7 +3345,10 @@ impl World {
         }
 
         let node_at = self.find(node)?.position;
-        let grow = self.node_radius(node) + own;
+        // **U34 RULED 2026-12-01: the gather-action margin is ×0.95.** DE scales the gather-action site only
+        // (`0x140b7b441`: `+0x78` × `[0x14369ff60]`); the walk and MovingObject sites stay 1.0 (the graze pin proves
+        // the walk half). `+0x78` is UNREAD — ported as the mover's radius, filed as inference.
+        let grow = self.node_radius(node) + own * GATHER_MARGIN_PCT / 100;
         let (left, top) = (node_at.0.raw() - grow, node_at.1.raw() - grow);
         let (right, bottom) = (node_at.0.raw() + grow, node_at.1.raw() + grow);
         let out = own + his + self.scale / 100;

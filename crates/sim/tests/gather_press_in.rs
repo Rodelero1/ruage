@@ -526,3 +526,82 @@ fn crew_separates_in_a_crowd_race() {
          an arrival whose spot is held must be stepped out by the pair's radii plus a hundredth (D356, `func_002699A0`)"
     );
 }
+
+/// **The gather-action contact surface grows the node by 95% of the mover's radius (U34 RULED 2026-12-01).**
+///
+/// DE scales the gather-action margin ×0.95 (`0x140b7b441`, `+0x78` × `[0x14369ff60]`); the walk and MovingObject
+/// sites stay 1.0 (the graze pin `growth_has_no_095_shrink` proves the walk half). `+0x78` is UNREAD — ported as the
+/// mover's radius, filed as inference. The pair fixture below provably seats one arrival (the spacing pin above goes
+/// red with the seat disabled); the seated man sits on a grown face, so his Chebyshev depth is exactly
+/// `node_half + own*95/100` — under exact growth it would be `node_half + own`.
+#[test]
+fn gather_seat_uses_the_095_margin() {
+    let mut world = world_with_inline_units_on(RACE_MAP);
+    let tree = world
+        .entities()
+        .iter()
+        .find(|entity| matches!(entity.kind, EntityKind::Resource(_)))
+        .map(|entity| entity.id)
+        .expect("the tree");
+    // Three men a side, all round the tree: simultaneous arrival crowds every face, so the seat provably fires —
+    // with the seat live no taking pair ever overlaps; with it disabled the same race piles 5,934 overlapped
+    // taking-pair ticks (the race pin below).
+    let ring = [
+        (15, 12),
+        (15, 13),
+        (15, 11),
+        (9, 12),
+        (9, 13),
+        (9, 11),
+        (12, 15),
+        (13, 15),
+        (11, 15),
+        (12, 9),
+        (13, 9),
+        (11, 9),
+    ];
+    let mut crew = Vec::new();
+    for (n, at) in ring.iter().enumerate() {
+        crew.push(spawn(&mut world, *at, 9_700 + n as u32));
+    }
+    for man in &crew {
+        let _ = world.submit_checked(Command::Gather {
+            villager: *man,
+            node: tree,
+        });
+    }
+    // The seated arrival sits on a grown face: one axis stands exactly the grown depth out from the node centre.
+    // Collect every taking man's Chebyshev depth across the settled race; the seated ones share one exact value.
+    let scale = world.scale();
+    let node_half = scale / 2;
+    let face_095 = node_half + world.body_radius_of(crew[0]) * 95 / 100;
+    let mut depths = std::collections::BTreeSet::new();
+    let mut taking_ticks = 0u64;
+    for _ in 0..6_000 {
+        world.step().expect("stepping");
+        let tree_pos = world.position(tree).expect("the tree stands");
+        for man in &crew {
+            let taking = world.entity(*man).is_some_and(
+                |e| matches!(e.task, Task::Gather { progress, .. } if progress.raw() > 0),
+            );
+            if !taking {
+                continue;
+            }
+            taking_ticks += 1;
+            let p = world.position(*man).expect("alive");
+            depths.insert(
+                (p.0.raw() - tree_pos.0.raw())
+                    .abs()
+                    .max((p.1.raw() - tree_pos.1.raw()).abs()),
+            );
+        }
+    }
+    assert!(
+        taking_ticks > 0,
+        "nobody ever took from the tree, so the fixture measures nothing"
+    );
+    assert!(
+        depths.contains(&face_095),
+        "no taking man ever stood on the 0.95-grown face ({face_095} raw): depths seen {depths:?} — the gather margin is exact"
+    );
+}
