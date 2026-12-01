@@ -527,6 +527,74 @@ fn crew_separates_in_a_crowd_race() {
     );
 }
 
+/// **The gather action records DE's observed ignore bits (U35 RULED 2026-12-01).**
+///
+/// ActionGather sets bit 1 and clears bit 0 on its row around `call 0x141075e10` (Task 1 §4); bit meanings stay
+/// UNREAD and are filed as inference, and the id-array (`same_tick_villagers_are_not_mates`, `group_overlap.rs`)
+/// stays the behavior authority. This pins only that a gatherer at his node carries bit 1 set and bit 0 clear —
+/// the mechanism's observable half.
+#[test]
+fn gather_marks_the_observed_ignore_bits() {
+    let mut world = world_with_inline_units_on(RACE_MAP);
+    let tree = world
+        .entities()
+        .iter()
+        .find(|entity| matches!(entity.kind, EntityKind::Resource(_)))
+        .map(|entity| entity.id)
+        .expect("the tree");
+    let ring = [
+        (15, 12),
+        (15, 13),
+        (15, 11),
+        (9, 12),
+        (9, 13),
+        (9, 11),
+        (12, 15),
+        (13, 15),
+        (11, 15),
+        (12, 9),
+        (13, 9),
+        (11, 9),
+    ];
+    let mut crew = Vec::new();
+    for (n, at) in ring.iter().enumerate() {
+        crew.push(spawn(&mut world, *at, 9_700 + n as u32));
+    }
+    for man in &crew {
+        let _ = world.submit_checked(Command::Gather {
+            villager: *man,
+            node: tree,
+        });
+    }
+    let mut taking = Vec::new();
+    for _ in 0..6_000 {
+        world.step().expect("stepping");
+    }
+    for man in &crew {
+        if world
+            .entity(*man)
+            .is_some_and(|e| matches!(e.task, Task::Gather { progress, .. } if progress.raw() > 0))
+        {
+            taking.push(*man);
+        }
+    }
+    assert!(
+        !taking.is_empty(),
+        "nobody is taking at the end of the race, so the fixture measures nothing"
+    );
+    // Bit 1 is what ActionGather sets (`edx = 1 @0x140b93887`), bit 0 what it clears (`@0x140b938a8`).
+    for man in &taking {
+        assert!(
+            world.ignore_bit(*man, 1),
+            "a gatherer taking at his node does not carry bit 1: the observed set is missing"
+        );
+        assert!(
+            !world.ignore_bit(*man, 0),
+            "a gatherer taking at his node carries bit 0: the observed clear is missing"
+        );
+    }
+}
+
 /// **The gather-action contact surface grows the node by 95% of the mover's radius (U34 RULED 2026-12-01).**
 ///
 /// DE scales the gather-action margin ×0.95 (`0x140b7b441`, `+0x78` × `[0x14369ff60]`); the walk and MovingObject

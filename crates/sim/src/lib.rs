@@ -191,6 +191,11 @@ pub struct Entity {
     /// reads a fresh spawn as moving (`tick - 1 <= last_moved` holds on its landing tick), so without this a spawn would go
     /// transparent for one tick. Never written after insertion: it names the spawn, not the motion.
     pub born: u64,
+    /// This mover's DE ignore bitmask rows (U35 RULED 2026-12-01). Nothing reads them for a decision yet
+    /// (meanings UNREAD) — the id-array (`Route.mates`) stays the behavior authority. Kept off the state hash
+    /// like `last_step`: instrumentation until a meaning is read.
+    #[serde(default)]
+    pub(crate) ignore: IgnoreRows,
 }
 
 /// What a hit is worth. Comes from `combat.toml`; the per-unit numbers come from `units.toml`.
@@ -872,6 +877,70 @@ struct Leash {
 pub(crate) struct Rot {
     per_tick: i64,
     expires: u64,
+}
+
+/// **A mover's DE ignore bitmask rows** (U35 RULED 2026-12-01: DE bitmask rows).
+///
+/// DE's row setter `0x141075b80` (Task 1 §4, mechanism CLOSED): the bit-index arrives in `edx`, the mask is
+/// `1 << (idx & 31)`, `r8b == 1` sets (`or`) else clears (`and ~`); when the kind arg is 2 it walks the `+0x8` row
+/// chain setting/clearing bit 2 (mask 4) at `+0x3c`. ActionGather sets bit 1 and clears bit 0 on its row around
+/// `call 0x141075e10`. Bit meanings 0/1/2 are UNREAD and the row owner X is UNREAD — filed as inference; the id-array
+/// halves stay the behavior authority (genie-confirmed genuine DE: `smoothing_ignore`, `query_ignore`).
+///
+/// Layout fidelity: DE's control word is 15 words into the row (bit 2 at `+0x3c` = word 15, same word the observed
+/// bits 0/1 land in), so our rows keep the same 15-word header offset: word `15 + (idx >> 5)`.
+///
+/// Formula discrepancy, filed (Task 1 §4 transcribes the word as `(idx + (idx & 31)) >> 5 + 15`): that breaks at
+/// `idx >= 16` — e.g. `idx = 16` gives word 16 with mask bit 16 (global bit 528, not 16), `idx = 30` gives word 16
+/// (global bit 542, not 30). Only `idx >> 5` keeps every bit in its own word, and it agrees with the transcribed
+/// formula on the observed bits 0/1/2 (all word 15). Used here; the transcription is suspect, not the layout.
+///
+/// Chain topology UNREAD: our rows link nowhere yet (single-row chains). `mark` takes the kind and an explicit chain
+/// so the kind==2 propagation is landed and tested; no engine caller passes kind 2 or a multi-row chain until the X
+/// read (batched with U32's live attribution) names the topology.
+///
+/// Hashed nowhere: nothing reads these bits for a decision yet, so like `last_step` they are instrumentation, not
+/// state — acceptance hashes do not move on this slice.
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct IgnoreRows {
+    words: Vec<u32>,
+}
+
+/// DE row header: the control word is 15 words in (`+0x3c`).
+pub(crate) const IGNORE_ROW_HEADER_WORDS: usize = 15;
+
+/// The bit ActionGather sets on its row (`edx = 1 @0x140b93887`).
+pub(crate) const IGNORE_BIT_GATHER: u32 = 1;
+
+/// The bit ActionGather clears on its row (`@0x140b938a8`).
+pub(crate) const IGNORE_BIT_OTHER: u32 = 0;
+
+/// The chain bit, set/cleared down the row chain when kind == 2 (mask 4 at `+0x3c`).
+pub(crate) const IGNORE_BIT_CHAIN: u32 = 2;
+
+impl IgnoreRows {
+    /// Set (`flag`) or clear bit `idx`, growing the row. Exact DE mask math.
+    pub(crate) fn set(&mut self, idx: u32, flag: bool) {
+        let word = IGNORE_ROW_HEADER_WORDS + (idx >> 5) as usize;
+        if self.words.len() <= word {
+            self.words.resize(word + 1, 0);
+        }
+        let mask = 1u32 << (idx & 31);
+        if flag {
+            self.words[word] |= mask;
+        } else {
+            self.words[word] &= !mask;
+        }
+    }
+
+    /// Whether bit `idx` is set. An unaddressed word reads clear.
+    #[must_use]
+    pub(crate) fn test(&self, idx: u32) -> bool {
+        let word = IGNORE_ROW_HEADER_WORDS + (idx >> 5) as usize;
+        self.words
+            .get(word)
+            .is_some_and(|word| word & (1u32 << (idx & 31)) != 0)
+    }
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Default)]
@@ -2659,6 +2728,7 @@ impl World {
             pause_remaining: 0,
             last_moved: born,
             born,
+            ignore: crate::IgnoreRows::default(),
             id,
             player,
             kind: EntityKind::Building,
@@ -3438,6 +3508,36 @@ impl World {
                 .paths
                 .get(&b)
                 .is_some_and(|route| route.mates.contains(&a))
+    }
+
+    /// **Port of DE's row setter `0x141075b80`** (U35): set (`flag`) or clear bit `bit` on the mover's row.
+    /// `kind` 2 walks `chain` (the mover first) setting/clearing the chain bit (`IGNORE_BIT_CHAIN`); any other kind
+    /// touches the mover's row only. Engine callers pass kind 0 with an empty chain (kind values and chain topology
+    /// UNREAD, filed) — the kind==2 walk is landed and unit-tested, awaiting the X read.
+    pub(crate) fn ignore_mark(
+        &mut self,
+        id: EntityId,
+        bit: u32,
+        flag: bool,
+        kind: u32,
+        chain: &[EntityId],
+    ) {
+        if let Some(entity) = self.find_mut(id) {
+            entity.ignore.set(bit, flag);
+        }
+        if kind == 2 {
+            for member in std::iter::once(id).chain(chain.iter().copied()) {
+                if let Some(entity) = self.find_mut(member) {
+                    entity.ignore.set(IGNORE_BIT_CHAIN, flag);
+                }
+            }
+        }
+    }
+
+    /// **Test probe for the ignore rows**: whether the mover's row has `bit` set.
+    #[must_use]
+    pub fn ignore_bit(&self, id: EntityId, bit: u32) -> bool {
+        self.find(id).is_some_and(|entity| entity.ignore.test(bit))
     }
 
     pub fn reach_between(&self, a: EntityId, b: EntityId) -> Fixed {
@@ -5245,6 +5345,53 @@ overrides = "overrides.toml"
         }
         b.spawn_now(EntityId(2), Fixed::ZERO, 10);
         assert_ne!(a.state_hash(), b.state_hash());
+    }
+
+    #[test]
+    fn ignore_rows_hold_the_de_mask_math() {
+        // `1 << (idx & 31)` in word `15 + (idx >> 5)`: the observed bits 0/1/2 share word 15 with the
+        // chain bit's `+0x3c`, and bit 33 spills to word 16. The read-table `(idx + (idx & 31)) >> 5 + 15`
+        // would put bit 16 in word 16 (global 528, not 16) — filed, not coded.
+        let mut rows = IgnoreRows::default();
+        assert!(!rows.test(IGNORE_BIT_GATHER));
+        rows.set(IGNORE_BIT_GATHER, true);
+        assert!(rows.test(IGNORE_BIT_GATHER));
+        assert!(!rows.test(IGNORE_BIT_OTHER));
+        rows.set(IGNORE_BIT_OTHER, true);
+        rows.set(IGNORE_BIT_GATHER, false);
+        assert!(!rows.test(IGNORE_BIT_GATHER));
+        assert!(rows.test(IGNORE_BIT_OTHER));
+        rows.set(33, true);
+        assert!(rows.test(33));
+        assert!(!rows.test(32));
+        assert_eq!(rows.words.len(), IGNORE_ROW_HEADER_WORDS + 2);
+    }
+
+    #[test]
+    fn ignore_mark_kind_two_walks_the_chain() {
+        // kind == 2 sets the chain bit down the passed chain (mover first); any other kind touches only
+        // the mover's bit. Topology UNREAD: engine callers pass empty chains until the X read names them.
+        let mut world = World::new(&settings(20, "next_tick"), 7).unwrap();
+        for id in [1, 2, 3] {
+            world.spawn_now(EntityId(id), Fixed::ZERO, 10);
+        }
+        world.ignore_mark(EntityId(1), 5, true, 0, &[]);
+        assert!(world.ignore_bit(EntityId(1), 5));
+        assert!(!world.ignore_bit(EntityId(2), IGNORE_BIT_CHAIN));
+        world.ignore_mark(EntityId(1), 5, true, 2, &[EntityId(2), EntityId(3)]);
+        for id in [1, 2, 3] {
+            assert!(
+                world.ignore_bit(EntityId(id), IGNORE_BIT_CHAIN),
+                "chain member {id} is missing the kind==2 bit"
+            );
+        }
+        assert!(!world.ignore_bit(EntityId(2), 5));
+        assert!(!world.ignore_bit(EntityId(3), 5));
+        world.ignore_mark(EntityId(1), 5, false, 2, &[EntityId(2)]);
+        assert!(!world.ignore_bit(EntityId(1), IGNORE_BIT_CHAIN));
+        assert!(!world.ignore_bit(EntityId(2), IGNORE_BIT_CHAIN));
+        // The third row was not in this chain, so it keeps the bit: chains are explicit, not global.
+        assert!(world.ignore_bit(EntityId(3), IGNORE_BIT_CHAIN));
     }
 
     #[test]
