@@ -63,13 +63,13 @@ pub fn max_scale_for(tiles: u64) -> i64 {
     i64::try_from(root).unwrap_or(i64::MAX)
 }
 
-/// **How long the loser of a unit collision is paused** (D205): the original draws `rand()*1.25/32767+0.25`, i.e. a
-/// uniform **0.25 to 1.50 seconds**, and stores it on the path as a countdown. Ours is drawn in milliseconds from the
-/// same shape - `250 + roll % 1251` - and converted to ticks with the tick rate, so no float is ever stored.
-pub(crate) const PAUSE_MIN_MS: i64 = 250;
+/// **How long the loser of a unit collision is paused (U33 RULED 2026-12-01: DE 0.1/0.5 s).**
+/// DE fixed: ally (same player) 100 ms = 2 ticks, other 500 ms = 10 ticks at 20 Hz
+/// (genie `movement/walk.rs:89-92`). Retired HD draw `250 + roll % 1251` ms (D205).
+pub(crate) const PAUSE_ALLY_MS: i64 = 100;
 
-/// The width of the draw: `[250, 1500]` ms inclusive, the original's `1.25 s` spread.
-pub(crate) const PAUSE_SPREAD_MS: u32 = 1_251;
+/// DE other-player pause: 500 ms = 10 ticks.
+pub(crate) const PAUSE_OTHER_MS: i64 = 500;
 
 pub const MAX_PLAYERS: usize = 8;
 

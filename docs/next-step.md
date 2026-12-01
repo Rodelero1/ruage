@@ -1,4 +1,7 @@
-# OPEN — U36 flip: touching collides (owner ruled 2026-11-30)
+# OPEN — U32-U35 ruled DE 2026-12-01 (U31 stays open)
+
+**Where this stands:** owner ruled 2026-12-01: U32 port DE system, U33 DE pause (0.1/0.5), U34 DE (per-site x0.95), U35 DE (bitmask rows). U31 face-clamp stays open. U36 flipped `<=` landed `1c34d79`.
+Prior compacts below are history; the todo list is the slices these rulings owe.
 
 **Where this stands:** owner ruled **flip** on U36 (DE touching-trace + HD four-`<=` agree against the live strict `<`).
 Implemented test-first 2026-11-30 (this slice): `contact_wedge_operator` rewritten to arrival-on-touch, watched RED

@@ -60,9 +60,9 @@ impl World {
         &mut self,
         deltas: Vec<(usize, EntityId, Fixed, Fixed)>,
     ) -> Result<(), SimError> {
-        // Bodies told to pause by a collision this tick. Drawn and written **after** the pass: the draw comes from the
-        // seeded stream and the pass only reads the world.
-        let mut pauses: Vec<EntityId> = Vec::new();
+        // Bodies told to pause by a collision this tick: (loser, winner) so the
+        // DE ally/other band can be picked at write time. Written **after** the pass.
+        let mut pauses: Vec<(EntityId, EntityId)> = Vec::new();
         let mut moved: Vec<EntityId> = Vec::new();
         for (index, id, dx, dy) in deltas {
             if dx == Fixed::ZERO && dy == Fixed::ZERO {
@@ -168,11 +168,12 @@ impl World {
             }
             self.stamp_entity(id);
         }
-        // **The loser of a collision is paused.** One draw per body per tick, from the seeded stream: the same body can be
-        // named twice (both sides see each other) and the first write is the one that counts.
+        // **The loser of a collision is paused (U33 RULED 2026-12-01: DE 0.1/0.5 s).**
+        // DE fixed: ally (same player) 0.1 s, other 0.5 s — 2 / 10 ticks at 20 Hz
+        // (genie `movement/walk.rs:89-92`). No RNG; first write wins per body per tick.
         let mut drawn = std::collections::BTreeSet::new();
         let rate = i64::from(self.tick_rate_hz);
-        for id in pauses {
+        for (id, winner) in pauses {
             if !drawn.insert(id) {
                 continue;
             }
@@ -182,10 +183,16 @@ impl World {
             if !standing {
                 continue;
             }
-            // The original: `rand()*1.25/32767 + 0.25` seconds. Its own `rand()` wrapper logs *"not considered sync
-            // safe"*, so this draws from our seeded stream - the same interval, reproducible.
-            let roll = self.sim_rng.next_u32();
-            let millis = crate::PAUSE_MIN_MS + i64::from(roll % crate::PAUSE_SPREAD_MS);
+            // DE fixed band: same player 100 ms, other 500 ms.
+            let ally = matches!(
+                (self.find(id), self.find(winner)),
+                (Some(loser), Some(win)) if loser.player == win.player
+            );
+            let millis = if ally {
+                crate::PAUSE_ALLY_MS
+            } else {
+                crate::PAUSE_OTHER_MS
+            };
             let ticks = u16::try_from((millis * rate / 1_000).max(1)).unwrap_or(u16::MAX);
             if let Some(entity) = self.find_mut(id) {
                 // **The drawn duration, not one tick less** (D282). The pass stands a body for as many ticks as the counter
@@ -206,7 +213,7 @@ impl World {
         id: EntityId,
         direction: (Fixed, Fixed),
         step: i64,
-        pauses: &mut Vec<EntityId>,
+        pauses: &mut Vec<(EntityId, EntityId)>,
         blockers: &mut Vec<crate::ground::Clear>,
     ) -> Result<((Fixed, Fixed), StepDecision), SimError> {
         let Some(start) = self.position(id) else {
@@ -547,7 +554,7 @@ impl World {
         id: EntityId,
         here: (Fixed, Fixed),
         landing: (Fixed, Fixed),
-        pauses: &mut Vec<EntityId>,
+        pauses: &mut Vec<(EntityId, EntityId)>,
         blockers: &mut Vec<crate::ground::Clear>,
     ) -> Option<StepDecision> {
         let entity = self.find(id)?;
@@ -762,8 +769,11 @@ impl World {
             // pass runs, so both have to be checked. Without the guard the mover re-arms his friend's pause on every refused
             // tick and the loser of a head-on never resumes: measured before it, **1876 ticks (93.8 s)** against the original's
             // 0.25-1.50 s.
-            if other.id.0 > id.0 && other.pause_remaining == 0 && !pauses.contains(&other.id) {
-                pauses.push(other.id);
+            if other.id.0 > id.0
+                && other.pause_remaining == 0
+                && !pauses.iter().any(|(loser, _)| *loser == other.id)
+            {
+                pauses.push((other.id, id));
             }
         }
         // A landing that *is* the walk's current goal and overlaps another live body is refused, even when the

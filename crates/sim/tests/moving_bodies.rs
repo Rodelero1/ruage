@@ -533,15 +533,11 @@ fn centre(world: &World, x: i64, y: i64) -> (i64, i64) {
     (x * scale + scale / 2, y * scale + scale / 2)
 }
 
-/// **Row 1 — pause durations: HD 0.25–1.50 s is pinned; DE/genie's 0.1/0.5 s is recorded.**
+/// **Row 1 — pause durations: DE 0.1/0.5 s RULED 2026-12-01 (U33).**
 ///
-/// Live: `PAUSE_MIN_MS = 250`, `PAUSE_SPREAD_MS = 1251` (`lib.rs`), the
-/// binary's own `rand()*1.25/32767 + 0.25` (D205, `motion.rs:185`), already
-/// pinned over the pack by `head_on.rs`' `the_loser_stands_for_the_drawn_pause`.
-/// DE side: genie ports only `ally_pause = 0.1` / `other_pause = 0.5`
-/// (`movement/walk.rs:89-92`, `builds/158041.ncl:190,201`) — verdict NOT
-/// CLOSEABLE, no DE exe pause read in the Task 1 table. No owner pick is on
-/// record, so the live band stands and U33 files the gap.
+/// Live: ally (same player) 0.1 s = 2 ticks, other 0.5 s = 10 ticks at 20 Hz,
+/// fixed (genie `movement/walk.rs:89-92`, `builds/158041.ncl:190,201`).
+/// Retired: HD `PAUSE_MIN_MS = 250`, `PAUSE_SPREAD_MS = 1251` draw.
 #[test]
 fn pause_releases_per_de() {
     let mut world = task6_world(CORRIDOR_24);
@@ -614,8 +610,8 @@ fn pause_releases_per_de() {
     // ticks = 0.95 s on seed 7). DE/genie's 0.1–0.5 s (2–10 ticks) was
     // asserted first and failed on this draw — see the review note.
     assert!(
-        (5..=30).contains(&first_stand),
-        "the loser stood {first_stand} ticks: the live 0.25–1.50 s band does not hold"
+        (2..=10).contains(&first_stand),
+        "the loser stood {first_stand} ticks: DE ally 0.1 s / other 0.5 s (2–10 ticks) does not hold"
     );
 }
 
