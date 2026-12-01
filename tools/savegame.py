@@ -38,6 +38,11 @@ DEFAULT_MAX_BODY = 64 * 1024 * 1024
 VERSION_MIN = 0.0
 VERSION_MAX = 12.5
 
+# DE writes -1.0 in the same word (measured on TEST.aoe2spgame, 2026-12-01: VER 9.4, -1.0, word-12 = 4515430 =
+# 6.3e-39 as float, not a 1000-range float). It is a layout sentinel, not a version on the HD scale, so the HD range
+# check cannot apply to it. Accepted explicitly and exposed unchanged; anything else outside 0.0-12.5 is still refused.
+DE_VERSION_SENTINEL = -1.0
+
 # A string record's first four bytes are `tag<<16 | length` with tag 0x0A60: FUN_004340d0 checks
 # `(word & 0xffff0000) == 0x0a600000` and takes the low half as the length before reading that many bytes.
 STRING_TAG_BYTES = b"\x60\x0a"
@@ -95,7 +100,9 @@ class Header:
         if magic not in SAVE_MAGICS:
             raise NotASave(f"{magic!r} is not a save-line version ({', '.join(SAVE_MAGICS)})")
         version, unidentified = struct.unpack_from("<ff", body, 8)
-        if not math.isfinite(version) or not VERSION_MIN <= version <= VERSION_MAX:
+        if not math.isfinite(version) or (
+            version != DE_VERSION_SENTINEL and not VERSION_MIN <= version <= VERSION_MAX
+        ):
             raise NotASave(f"save version {version!r} is outside the range the game itself accepts")
         return cls(magic=magic, version=version, unidentified=unidentified)
 

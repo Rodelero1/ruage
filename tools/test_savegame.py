@@ -108,6 +108,15 @@ class HeaderTests(unittest.TestCase):
         with self.assertRaises(savegame.NotASave):
             savegame.Header.parse(b"VER 9.4\x00" + b"\xff" * 12)
 
+    def test_a_de_save_with_minus_one_version_is_a_save_not_a_refusal(self):
+        # TEST.aoe2spgame (DE layout): VER 9.4, version -1.0, word-12 not a
+        # 1000-range float. The HD-only range check refused it; DE uses -1.0
+        # as its sentinel. Synthetic fixture built to those bytes.
+        body = b"VER 9.4\x00" + struct.pack("<f", -1.0) + struct.pack("<I", 4515430) + b"\x00" * 8
+        parsed = savegame.Header.parse(body)
+        self.assertEqual(parsed.magic, "VER 9.4")
+        self.assertAlmostEqual(parsed.version, -1.0, places=4)
+
 
 @unittest.skipUnless((SAVES / "brit1.aoe2spgame").exists(), "no install: the fixture lives in the user's save folder")
 class NewSaveFixtureTests(unittest.TestCase):
