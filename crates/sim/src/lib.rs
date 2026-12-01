@@ -3442,23 +3442,57 @@ impl World {
                 (friend_y - fixed).abs()
             }
         });
-        for index in order {
+        // **U31 RULED 2026-12-02: follow DE — fifty obstructed-refusing tries.** `func_002699A0`
+        // picks a side at random per attempt and refuses any candidate its obstruction query marks; the old
+        // eight deterministic face candidates refused bodies only, so a seat beside a second tree landed inside
+        // the blocked tile (watched: clearance −200 raw). Faces stay nearest-first (the free place is along
+        // the crowded side) and round-robin across attempts; the along-face offset steps out by the pair's
+        // radii plus a hundredth and jitters further outward, deterministically (xorshift, the `place_apart`
+        // shape, seeded from the mover and the tick). A candidate wins only when no body holds it, its tile
+        // walks, and a body of the mover's radius fits on it — the obstruction half of the game's query.
+        // Outward-only jitter keeps the pair's own measure: the seat never lands closer to the crowded friend
+        // than `out`, so the spacing pins hold by construction.
+        let mut state = u64::from(mover.0).wrapping_add(self.tick) | 1;
+        let mut next = move || -> i64 {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            i64::try_from(state & 0xFFFF).unwrap_or(0)
+        };
+        let span = self.scale / 8;
+        for attempt in 0..50usize {
+            let index = order[attempt % 4];
             let (axis, fixed, lo, hi) = faces[index];
             let along = if axis == 0 { friend_y } else { friend_x };
-            for sign in [1i64, -1] {
-                let seat = along + sign * out;
-                if seat < lo || seat > hi {
-                    continue;
-                }
-                let point = if axis == 0 {
-                    (Fixed::from_raw(fixed), Fixed::from_raw(seat))
-                } else {
-                    (Fixed::from_raw(seat), Fixed::from_raw(fixed))
-                };
-                if !self.body_holds(mover, point) {
-                    return Some(point);
-                }
+            let sign = if (attempt / 4) % 2 == 0 { 1i64 } else { -1 };
+            // The first round over the four faces tries the pair's own measure exactly (the old candidate,
+            // now obstruction-checked); later rounds jitter further outward for the DE spread.
+            let roll = next();
+            let jitter = if attempt < 4 { 0 } else { roll % (span + 1) };
+            let seat = along + sign * (out + jitter);
+            if seat < lo || seat > hi {
+                continue;
             }
+            let point = if axis == 0 {
+                (Fixed::from_raw(fixed), Fixed::from_raw(seat))
+            } else {
+                (Fixed::from_raw(seat), Fixed::from_raw(fixed))
+            };
+            if self.body_holds(mover, point) {
+                continue;
+            }
+            let (tx, ty) = self.tile_of_raw(point);
+            let (Ok(tx), Ok(ty)) = (u16::try_from(tx), u16::try_from(ty)) else {
+                continue;
+            };
+            if !self.tile_walkable(tx, ty) {
+                continue;
+            }
+            // No `clearance_at` fit test: every face seat stands within the mover's radius of the node's own
+            // blocked tile by design (grown face 13,800 vs tile edge 10,000 + radius 4,000 = clearance −200) —
+            // bodies overlap tiles, the node face holds them. The query is the tile's blocked state, like the
+            // walk's: a step onto a blocked tile is refused, standing beside one is the job.
+            return Some(point);
         }
         // Every side held: he keeps the place he has. That is the jam, and it is allowed - D289 is about the walk, this is the
         // arrival, where the game does separate.

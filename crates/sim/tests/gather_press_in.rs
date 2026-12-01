@@ -595,6 +595,143 @@ fn gather_marks_the_observed_ignore_bits() {
     }
 }
 
+/// One tree at (10,10) with a second tree directly east at (11,10): the east
+/// face of the target's grown box lies on blocked ground (every node blocks
+/// its tile while it holds anything).
+const TWO_TREES_MAP: &str = r#"
+schema = 1
+[map]
+width = 22
+height = 22
+terrain = [
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGFFGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+]
+[[map.resource]]
+kind = "wood"
+amount = 50000
+hp = 0
+tiles = [[10,10]]
+[[map.resource]]
+kind = "wood"
+amount = 50000
+hp = 0
+tiles = [[11,10]]
+[[map.town_center]]
+player = 1
+x = 1
+y = 1
+[[map.town_center]]
+player = 2
+x = 20
+y = 20
+"#;
+
+/// **An arrival is never seated on blocked ground (U31 RULED 2026-12-02: follow DE).**
+///
+/// DE's `func_002699A0` refuses any candidate its obstruction query marks, fifty
+/// tries; the tree's seat refused bodies only (`body_holds`), so a seat beside a
+/// second tree landed inside the blocked tile. Two adjacent trees force it: the
+/// target's east face lies on the blocker's tile, the friend takes east of the
+/// target, and the mover crowding him is seated east — on blocked ground.
+#[test]
+fn arrival_seat_refuses_blocked_ground() {
+    let mut world = world_with_inline_units_on(TWO_TREES_MAP);
+    let scale = world.scale();
+    let tree = world
+        .entities()
+        .iter()
+        .filter(|entity| matches!(entity.kind, EntityKind::Resource(_)))
+        .min_by_key(|entity| {
+            let p = entity.position;
+            (p.0.raw() - (10 * scale + scale / 2)).abs()
+                + (p.1.raw() - (11 * scale + scale / 2)).abs()
+        })
+        .map(|entity| entity.id)
+        .expect("the west tree");
+    // A crowd, not a pair: the pair separates without ever overlapping, so no
+    // seat fires and the pin passes vacuously. Twelve men down four lanes
+    // provably crowd (the race pin piles 5,934 overlapped ticks with the seat
+    // disabled), and the east lane seats onto the blocker's tile.
+    let ring = [
+        (15, 12),
+        (15, 13),
+        (15, 11),
+        (9, 12),
+        (9, 13),
+        (9, 11),
+        (12, 15),
+        (13, 15),
+        (11, 15),
+        (12, 9),
+        (13, 9),
+        (11, 9),
+    ];
+    let mut crew = Vec::new();
+    for (n, at) in ring.iter().enumerate() {
+        crew.push(spawn(&mut world, *at, 9_700 + n as u32));
+    }
+    for man in &crew {
+        let _ = world.submit_checked(Command::Gather {
+            villager: *man,
+            node: tree,
+        });
+    }
+    let taking = |world: &World, id: EntityId| {
+        world
+            .entity(id)
+            .is_some_and(|e| matches!(e.task, Task::Gather { progress, .. } if progress.raw() > 0))
+    };
+    let mut taking_men = Vec::new();
+    for _ in 0..6_000 {
+        world.step().expect("stepping");
+    }
+    for man in &crew {
+        if taking(&world, *man) {
+            taking_men.push(*man);
+        }
+    }
+    assert!(
+        !taking_men.is_empty(),
+        "nobody is taking at the end of the race, so the fixture measures nothing"
+    );
+    // Every seated man stands on walkable ground — never inside the blocker's
+    // tile. (No clearance fit test: face seats stand within body radius of the
+    // node's own blocked tile by design, clearance −200; bodies overlap tiles,
+    // the node face holds them. The refusal is the tile's blocked state.)
+    for man in &taking_men {
+        let p = world.position(*man).expect("alive");
+        let (tx, ty) = (p.0.raw().div_euclid(scale), p.1.raw().div_euclid(scale));
+        let (Ok(tx), Ok(ty)) = (u16::try_from(tx), u16::try_from(ty)) else {
+            panic!("a taking man stands off the map at {tx},{ty}");
+        };
+        assert!(
+            world.tile_walkable(tx, ty),
+            "the arrival seat put a gatherer on blocked tile ({tx},{ty}): the seat refuses bodies but not ground"
+        );
+    }
+}
+
 /// **The gather-action contact surface grows the node by 95% of the mover's radius (U34 RULED 2026-12-01).**
 ///
 /// DE scales the gather-action margin ×0.95 (`0x140b7b441`, `+0x78` × `[0x14369ff60]`); the walk and MovingObject

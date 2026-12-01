@@ -1,4 +1,15 @@
-# LANDED 2026-12-01 — U33 pause, U34 margin, U35 ignore (U31/U32 owed)
+# LANDED 2026-12-02 — U31 arrival follows DE (all ruled slices landed; U32 live read + push owed)
+
+**Where this stands:** `arrival_seat` now tries 50 jittered face candidates refusing held bodies and blocked tiles
+(first round exact, outward-only xorshift jitter); all-held still jams, no clearance fit test (DE face sits at −200
+by design). RED watched on old code (`blocked tile (11,10)`), GREEN on new; race taking-volume A/B identical 41491
+vs 41491; pin suites 25/25 + lib 14/14 green; clippy/fmt clean. U31 row ruled/landed; review note filed.
+
+**Owed, by whom:**
+- U32 (live attribution): `0x141077870` args + entry/frontier (Task 1 open items). Solver stays until that slice lands.
+  Same live session can close U35's X + `0x141075e10` + bit meanings and U34's `+0x78` identity.
+- Push (controller): implementer boxes have no SSH; branch `de-pathfinding` strictly ahead of `main`, fast-forward
+  push, no leveling needed (verify merge-base — `main` may have moved).
 
 **Where this stands:** all ruled slices that can be built test-first on a pack-absent box are landed, stacked on
 `d62a64d`: `9e8ea29` DE-header branch + TEST 45-stand count (U31 evidence), `474bea4` U31 row cites it, `c6d69e2`
