@@ -1,7 +1,22 @@
-# OPEN — U32-U35 ruled DE 2026-12-01 (U31 stays open)
+# LANDED 2026-12-01 — U33 pause, U34 margin, U35 ignore (U31/U32 owed)
 
-**Where this stands:** owner ruled 2026-12-01: U32 port DE system, U33 DE pause (0.1/0.5), U34 DE (per-site x0.95), U35 DE (bitmask rows). U31 face-clamp stays open. U36 flipped `<=` landed `1c34d79`.
-Prior compacts below are history; the todo list is the slices these rulings owe.
+**Where this stands:** all ruled slices that can be built test-first on a pack-absent box are landed, stacked on
+`d62a64d`: `9e8ea29` DE-header branch + TEST 45-stand count (U31 evidence), `474bea4` U31 row cites it, `c6d69e2`
+U34 gather ×0.95 (taking-volume A/B identical 41491 vs 41491), `1092625` U35 bitmask rows (mechanism + observed
+set-1/clear-0, behavior-neutral, rows unhashed). Full suite: same 7 pack-absent IO failures as baseline
+(`techs`, `body_boxes`, `immediate_replan`, `planning_round_bodies`, `stand`, `camera`, `frame_cost` — all at
+fixture-load lines), zero assertion failures; pin suites 23/23 + lib 14/14 green; clippy/fmt clean.
+
+**Owed, by whom:**
+- U31 (owner): evidence ready — ~45 distinct stands at 0.70–2.29, 12 in the touching band alone, no pile; points at
+  porting the fuller search. Port slice (50-tries + walkability in seat candidates + taking-volume A/B) starts on ruling.
+- U32 (live attribution): `0x141077870` args at `0x14107a06c/118/224` + entry/frontier `0x141059760`/`0x141078690`
+  (Task 1 open items). Solver stays until that slice lands. Same live session can close U35's X + `0x141075e10` + bit
+  meanings and U34's `+0x78` identity.
+- Push (controller): implementer boxes have no SSH; branch `de-pathfinding` at `1092625` is strictly ahead of
+  `main` (`f4226d8`) by 14 commits, 0 behind — fast-forward push, no leveling needed.
+
+Prior compacts below are history.
 
 **Where this stands:** owner ruled **flip** on U36 (DE touching-trace + HD four-`<=` agree against the live strict `<`).
 Implemented test-first 2026-11-30 (this slice): `contact_wedge_operator` rewritten to arrival-on-touch, watched RED
