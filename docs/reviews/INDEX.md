@@ -2,11 +2,23 @@
 
 # Review notes
 
-**372 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**379 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-11-30 (12)
+## 2026-12-02 (2)
+
+- **Review — U31 arrival follows DE: fifty obstructed-refusing tries (port slice)** — `2026-12-02-u31-arrival.md` · (xorshift, placeapart shape, seeded mover+tick), first round tries the pair's own measure exactly. A candidate
+- **Measurement — U32 archer straight-walk fixture (scenario + save, Plan B)** — `2026-12-02-u32-archer-walk.md` · ScyllaHide armed) — Plan B per 2026-12-02: static evidence, call args stay UNREAD.
+
+## 2026-12-01 (4)
+
+- **Review — DE header branch + TEST.aoe2spgame stand count (U31 evidence)** — `2026-12-01-de-header-u31-measurement.md`
+- **Review — U33 DE pause (ally 0.1 / other 0.5 s)** — `2026-12-01-u33-pause.md`
+- **Review — U34 gather-action margin ×0.95 (DE per-site)** — `2026-12-01-u34-margin.md` · noderadius + own95/100 (was + own). Walk solver untouched (exact 1.0 everywhere in geometry.rs).
+- **Review — U35 DE bitmask ignore rows (mechanism + observed bits, behavior-neutral)** — `2026-12-01-u35-ignore.md` · 15 + (idx >> 5)); Entity.ignore (lives with the body, not the route — routes die on arrival while gatherers keep
+
+## 2026-11-30 (13)
 
 - **0014 follow-up: the file records what was added, not what was deleted** — `2026-11-30-0014-added-not-deleted.md` · decisions, removal mentions are redundant. Docs-only; no code touched.
 - **0014 amendment: self-contained rewrite with sources crosscheck folded in** — `2026-11-30-0014-amendment.md`
@@ -19,6 +31,7 @@ The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them b
 - **Task 3: the refinement crossing is pinned outside bodies — no port, the tier is gone** — `2026-11-30-de-refinement.md` · assume a live Levels::refine to port. It does not exist in this tree, so the
 - **Task 5: the long walk stays near the walk and answers Closest — solver kept, port filed as U32** — `2026-11-30-de-routing.md` · Tasks 2–4: the brief asks for an owner pick between solver-kept and a
 - **Task 2: the segment test sees bodies — pinned, no production change** — `2026-11-30-de-segment.md` · (routewith bodies-in-segment) is already the tree's shape, so the slice
+- **2026-11-30 - prior-art watch: no project due, and the monthly sweep prints eight candidates** — `2026-11-30-prior-art-watch.md` · Documentation only: 27 lines added to docs/prior-art.md and this note. No crates/, config/, tools/,
 - **Review: U36 flip — touching collides (2026-11-30)** — `2026-11-30-u36-flip.md` · Owner ruling 2026-11-30: flip strict < to inclusive <=. DE's tile walk
 
 ## 2026-11-29 (2)
