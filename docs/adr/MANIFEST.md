@@ -79,7 +79,11 @@ Non-normative index. The rule text lives in the ADR itself: every ADR states eac
 | D197 | `docs/adr/0021-area-leftovers-retired.md` (removed by D279's re-port, recorded here) | Signed 2026-11-27 |
 | D287 | `docs/adr/0022-relay-cut-gather-retarget-retired.md` | Signed 2026-11-28 |
 | D288 | `docs/adr/0022-relay-cut-gather-retarget-retired.md` (taken list kept as choice here, dead by the seat-removal decision) | Signed 2026-11-28 |
-| D1–D3, D7, D11, D14, D19, D20, D23–D168, D174, D190, D201–D203, D206–D238, D240, D242–D284, D311–D358 | — | Pending, in trunk order |
+| D341 | `docs/adr/0023-de-routing-solver-sees-bodies.md` | Signed 2026-12-02 |
+| D350 | `docs/adr/0023-de-routing-solver-sees-bodies.md` | Signed 2026-12-02 |
+| D356 | `docs/adr/0024-de-arrival-seats-crews-apart.md` | Signed 2026-12-02 |
+| D357 | `docs/adr/0024-de-arrival-seats-crews-apart.md` | Signed 2026-12-02 |
+| D1–D3, D7, D11, D14, D19, D20, D23–D168, D174, D190, D201–D203, D206–D238, D240, D242–D284, D311–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
 
 Rulings made this slice:
 - ADRs numbered from 0001 in migration order (Q11 amended 2026-11-25: owner was wrong; old bank deleted at the end, so no permanent collision). Superseded 2026-11-26: bank rows are deleted on sign-off instead (owner rule), so no terminal bulk deletion.

@@ -1,5 +1,7 @@
 # OPEN — U32 static fixture closed 2026-12-02 (live args still owed; push owed)
 
+**Signed 2026-12-02:** ADRs 0023 + 0024 — bank D341/D350/D356/D357 deleted, register smoothing/refinement deleted and arrival narrowed, decision-index + live regen in this commit; push still owed.
+
 **Where this stands:** debugger lost to anti-debug (attach-then-crash even with ScyllaHide;
 WinDbg dies the same way). Plan B landed instead: owner's scenario + post-walk save parsed
 read-only — 120×120 all grass, 4 outposts + 1 archer, walk (63.5,40.5) → (80.625,56.917),
