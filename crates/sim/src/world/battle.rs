@@ -465,6 +465,7 @@ impl World {
             pause_remaining: 0,
             last_moved: born,
             born,
+            ignore: crate::IgnoreRows::default(),
             id,
             player,
             kind: EntityKind::Projectile,

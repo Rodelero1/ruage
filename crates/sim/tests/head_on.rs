@@ -234,9 +234,8 @@ fn two_men_meeting_head_on_pass_each_other() {
     );
 }
 
-/// **The loser stands for the drawn pause, and no longer.** The original's own duration is `rand()*1.25/32767 + 0.25`
-/// seconds; the *first* stand must fall in that band and the pair must still get past. A stand that never ends is the
-/// freeze this slice exists to remove, and a stand shorter than a quarter second is not the game's rule either.
+/// **The loser stands for the DE pause, and no longer (U33 RULED 2026-12-01).** DE fixed:
+/// ally 0.1 s, other 0.5 s. Both knights are player 1 here, so the stand is 0.1 s = 2 ticks at 20 Hz.
 #[test]
 fn the_loser_stands_for_the_drawn_pause() {
     let Some(mut world) = corridor_world() else {
@@ -293,9 +292,8 @@ fn the_loser_stands_for_the_drawn_pause() {
     }
     let seconds = f64::from(first_stand) / f64::from(world.tick_rate_hz());
     assert!(
-        (0.25..=1.50).contains(&seconds),
-        "MEASURED the loser's longest stand was {} ticks ({seconds:.3} s): the original draws 0.25-1.50 s and re-rolls on \
-         a fresh collision",
+        (0.05..=0.55).contains(&seconds),
+        "MEASURED the loser's longest stand was {} ticks ({seconds:.3} s): DE ally 0.1 s / other 0.5 s",
         first_stand
     );
 }

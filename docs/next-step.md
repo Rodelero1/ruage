@@ -1,4 +1,70 @@
-# OPEN — defect row 1: plan's body filter goes DE (owner, 2026-11-30)
+# OPEN — U32 static fixture closed 2026-12-02 (live args still owed; push owed)
+
+**Signed 2026-12-02:** ADRs 0023 + 0024 — bank D341/D350/D356/D357 deleted, register smoothing/refinement deleted and arrival narrowed, decision-index + live regen in this commit; push still owed.
+
+**Where this stands:** debugger lost to anti-debug (attach-then-crash even with ScyllaHide;
+WinDbg dies the same way). Plan B landed instead: owner's scenario + post-walk save parsed
+read-only — 120×120 all grass, 4 outposts + 1 archer, walk (63.5,40.5) → (80.625,56.917),
+23.7 tiles straight, towers ~3.8 off-lane. Straight-walk pin is buildable now; epilogue args
+(`0x141077870` ×3), entry/frontier stay UNREAD. U32 row updated, measurement filed
+(`docs/reviews/2026-12-02-u32-archer-walk.md`). No production change; pin suites + lib last
+verified green at `3559c42`; clippy/fmt clean.
+
+**Where this stands:** `arrival_seat` now tries 50 jittered face candidates refusing held bodies and blocked tiles
+(first round exact, outward-only xorshift jitter); all-held still jams, no clearance fit test (DE face sits at −200
+by design). RED watched on old code (`blocked tile (11,10)`), GREEN on new; race taking-volume A/B identical 41491
+vs 41491; pin suites 25/25 + lib 14/14 green; clippy/fmt clean. U31 row ruled/landed; review note filed.
+
+**Owed, by whom:**
+- U32 (live attribution): `0x141077870` args + entry/frontier (Task 1 open items). Solver stays until that slice lands.
+  Same live session can close U35's X + `0x141075e10` + bit meanings and U34's `+0x78` identity.
+- Push (controller): implementer boxes have no SSH; branch `de-pathfinding` strictly ahead of `main`, fast-forward
+  push, no leveling needed (verify merge-base — `main` may have moved).
+
+**Where this stands:** all ruled slices that can be built test-first on a pack-absent box are landed, stacked on
+`d62a64d`: `9e8ea29` DE-header branch + TEST 45-stand count (U31 evidence), `474bea4` U31 row cites it, `c6d69e2`
+U34 gather ×0.95 (taking-volume A/B identical 41491 vs 41491), `1092625` U35 bitmask rows (mechanism + observed
+set-1/clear-0, behavior-neutral, rows unhashed). Full suite: same 7 pack-absent IO failures as baseline
+(`techs`, `body_boxes`, `immediate_replan`, `planning_round_bodies`, `stand`, `camera`, `frame_cost` — all at
+fixture-load lines), zero assertion failures; pin suites 23/23 + lib 14/14 green; clippy/fmt clean.
+
+**Owed, by whom:**
+- U31 (owner): evidence ready — ~45 distinct stands at 0.70–2.29, 12 in the touching band alone, no pile; points at
+  porting the fuller search. Port slice (50-tries + walkability in seat candidates + taking-volume A/B) starts on ruling.
+- U32 (live attribution): `0x141077870` args at `0x14107a06c/118/224` + entry/frontier `0x141059760`/`0x141078690`
+  (Task 1 open items). Solver stays until that slice lands. Same live session can close U35's X + `0x141075e10` + bit
+  meanings and U34's `+0x78` identity.
+- Push (controller): implementer boxes have no SSH; branch `de-pathfinding` at `1092625` is strictly ahead of
+  `main` (`f4226d8`) by 14 commits, 0 behind — fast-forward push, no leveling needed.
+
+Prior compacts below are history.
+
+**Where this stands:** owner ruled **flip** on U36 (DE touching-trace + HD four-`<=` agree against the live strict `<`).
+Implemented test-first 2026-11-30 (this slice): `contact_wedge_operator` rewritten to arrival-on-touch, watched RED
+(mover walked onto `(131560, 222000)` under strict), then flipped 3 production lines — `body_touches`
+(`lib.rs:3591-3594`, `<` → `<=`), crowded scan (`world/motion.rs:601-602`, `>=` → `>`), body loop
+(`world/motion.rs:713`, `>=` → `>`) — watched GREEN. Deliberately NOT flipped (ruling): the object side
+(`object_depth`, entry cut, solver `point_inside`, goal hold, spawn separation) — the trace settles range-end
+inclusivity only, not DE's per-object verdict (U35), and D306's one-tile gap must stay passable until P3 lands.
+`moving_bodies` 7/7 green pre-suite.
+
+**Prior implementation (what the slice changed):**
+- Step-time body operator was strict overlap everywhere; arrival needed strict interior.
+- Now: exact-touch landing ends a unit-target walk (mover holds the tenth landing `(130796, 222040)`, Idle, ~30
+  ticks before the old tick-40 goal arrival). First ten landings never touch, so the path is unchanged.
+
+**Records updated (this slice):** U36 row ruled/closed (`docs/mechanics/README.md:92`); U36 dropped from
+`docs/decision-areas.toml` `[unknown]`; 0025 draft contact paragraph + shared-assumption clause flipped;
+trace-note consequences closed. 0023's segment paragraph keeps one stale clause (assumed strict contact).
+
+**To do, in order:**
+1. Read the full-suite result (`/tmp/u36-suite.log`); on red beyond the known pack-absent failures, revert and report.
+2. Review note with Performance + Stability (`docs/reviews/2026-11-30-u36-flip.md`); `cargo clippy`, `cargo fmt --check`, `tools/review_check.py` gate.
+3. Commit by name (stage the review note — gate refuses crates/ changes without it), branches level, push via controller.
+4. Collect owner verdict on 0023/0024/0025 (0025 now reflects flipped `<=`); Task 7 STAGE 2.
+
+---
+
 
 **Where this stands:** register `bbca9ba` (2 revoked OURS → 2 new DEFECT rows; U30 filed). Owner ruled 2026-11-30: **pathfinding follows DE**.
 Crosscheck `docs/archive/research/crosscheck-2026-11-30-plan-body-test.md` landed, tree cites verified.

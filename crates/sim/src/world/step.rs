@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 use ruage_fixed::Fixed;
 
 use crate::{
-    EntityId, EntityKind, Landing, MAX_PLAYERS, Rot, Route, Shot, SimError, Stance, Task, World,
-    reaches, step_towards,
+    EntityId, EntityKind, IGNORE_BIT_GATHER, IGNORE_BIT_OTHER, Landing, MAX_PLAYERS, Rot, Route,
+    Shot, SimError, Stance, Task, World, reaches, step_towards,
 };
 impl World {
     /// Advance exactly one tick: apply queued commands, integrate, increment the counter.
@@ -53,6 +53,11 @@ impl World {
                 entity.position = point;
                 entity.last_moved = now;
             }
+        }
+        // **U35: the gather action's ignore marks.** Recorded, not consulted (meanings UNREAD): the id-array stays
+        // the behavior authority, so this write moves no hash and no decision.
+        for (id, bit, flag) in std::mem::take(&mut work.ignore_marks) {
+            self.ignore_mark(id, bit, flag, 0, &[]);
         }
 
         self.fly_shots(
@@ -1591,8 +1596,10 @@ impl World {
                     let at_node = body <= i128::from(step) * i128::from(step);
                     // **No seat is walked to any more** (D293, owner 2026-11-19: *"Drop it and let the crowds jam"*). The settle
                     // arm used to walk a gatherer the last half tile onto a private place round the node, one man per point, so no
-                    // two men ever pressed. The original hands out no seats: a man goes to the resource he was given, the bodies are
-                    // solid, and friends press into each other with no floor at all (D290). `at_node` (the box gap against the step,
+                    // two men ever pressed. No seat is reserved on the way in - the route ends at the resource - but the original
+                    // DOES place an arrival whose spot is already held (`func_002699A0`, D356's ruling 1: `ext_a + ext_b + 0.01`,
+                    // four sides, fifty tries), which is the seat below, not a leg of the walk. Friends press into each other with
+                    // no floor at all while moving (D290). `at_node` (the box gap against the step,
                     // D285) is what entitles him to take.
                     //
                     // **And the crowd is still spread, by the rule that spread it in the game** (D204, kept by D291: the engine may
@@ -1659,6 +1666,14 @@ impl World {
                     // overlapping pair-ticks, deepest a **full footprint** (8,000 raw), a gatherer pair closing to **5,600**
                     // against the **8,000** their bodies need. The step is tangential so he stays at the node (a ring tile is
                     // half a tile off the face and a man sent to one stops taking), and only the later man yields.
+                    // **U35: the gather action's observed ignore bits.** ActionGather sets bit 1 and clears bit 0 on its
+                    // row around its contract call (`0x140b93887/8a8`); this is our action's contract-analog point (the
+                    // arrival/obstruction decision), so the marks are recorded here — placement and meanings filed as
+                    // inference, the id-array untouched.
+                    if at_node {
+                        work.ignore_marks.push((entity.id, IGNORE_BIT_GATHER, true));
+                        work.ignore_marks.push((entity.id, IGNORE_BIT_OTHER, false));
+                    }
                     if at_node
                         && let Some(seat) = self.arrival_seat(entity.id, node, entity.position)
                     {
@@ -1923,6 +1938,9 @@ struct TickWork {
     /// be refused by the very body it is separating from - measured, a man held the seat 7,000 raw away and never moved, the
     /// delta refused every tick. So this is applied after the movement pass, as a write.
     seats: Vec<(EntityId, (Fixed, Fixed))>,
+    /// **Ignore-row marks the gather action recorded** (U35): `(mover, bit, set)`. Applied after the loop like the
+    /// seats, because `decide` reads the world and never writes it. Bit meanings UNREAD — recorded, not consulted.
+    ignore_marks: Vec<(EntityId, u32, bool)>,
     /// **How long each man has stood refused a square** (D204): `Some((node, ticks))` is a man still refused at that
     /// node, `None` is a man who has a square - or has just been sent to another one - so his count goes. Carried here
     /// because `decide` reads the world and never writes it; `count_refused_squares` folds these in after the loop.

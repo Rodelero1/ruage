@@ -60,9 +60,9 @@ impl World {
         &mut self,
         deltas: Vec<(usize, EntityId, Fixed, Fixed)>,
     ) -> Result<(), SimError> {
-        // Bodies told to pause by a collision this tick. Drawn and written **after** the pass: the draw comes from the
-        // seeded stream and the pass only reads the world.
-        let mut pauses: Vec<EntityId> = Vec::new();
+        // Bodies told to pause by a collision this tick: (loser, winner) so the
+        // DE ally/other band can be picked at write time. Written **after** the pass.
+        let mut pauses: Vec<(EntityId, EntityId)> = Vec::new();
         let mut moved: Vec<EntityId> = Vec::new();
         for (index, id, dx, dy) in deltas {
             if dx == Fixed::ZERO && dy == Fixed::ZERO {
@@ -168,11 +168,12 @@ impl World {
             }
             self.stamp_entity(id);
         }
-        // **The loser of a collision is paused.** One draw per body per tick, from the seeded stream: the same body can be
-        // named twice (both sides see each other) and the first write is the one that counts.
+        // **The loser of a collision is paused (U33 RULED 2026-12-01: DE 0.1/0.5 s).**
+        // DE fixed: ally (same player) 0.1 s, other 0.5 s — 2 / 10 ticks at 20 Hz
+        // (genie `movement/walk.rs:89-92`). No RNG; first write wins per body per tick.
         let mut drawn = std::collections::BTreeSet::new();
         let rate = i64::from(self.tick_rate_hz);
-        for id in pauses {
+        for (id, winner) in pauses {
             if !drawn.insert(id) {
                 continue;
             }
@@ -182,10 +183,16 @@ impl World {
             if !standing {
                 continue;
             }
-            // The original: `rand()*1.25/32767 + 0.25` seconds. Its own `rand()` wrapper logs *"not considered sync
-            // safe"*, so this draws from our seeded stream - the same interval, reproducible.
-            let roll = self.sim_rng.next_u32();
-            let millis = crate::PAUSE_MIN_MS + i64::from(roll % crate::PAUSE_SPREAD_MS);
+            // DE fixed band: same player 100 ms, other 500 ms.
+            let ally = matches!(
+                (self.find(id), self.find(winner)),
+                (Some(loser), Some(win)) if loser.player == win.player
+            );
+            let millis = if ally {
+                crate::PAUSE_ALLY_MS
+            } else {
+                crate::PAUSE_OTHER_MS
+            };
             let ticks = u16::try_from((millis * rate / 1_000).max(1)).unwrap_or(u16::MAX);
             if let Some(entity) = self.find_mut(id) {
                 // **The drawn duration, not one tick less** (D282). The pass stands a body for as many ticks as the counter
@@ -206,7 +213,7 @@ impl World {
         id: EntityId,
         direction: (Fixed, Fixed),
         step: i64,
-        pauses: &mut Vec<EntityId>,
+        pauses: &mut Vec<(EntityId, EntityId)>,
         blockers: &mut Vec<crate::ground::Clear>,
     ) -> Result<((Fixed, Fixed), StepDecision), SimError> {
         let Some(start) = self.position(id) else {
@@ -547,7 +554,7 @@ impl World {
         id: EntityId,
         here: (Fixed, Fixed),
         landing: (Fixed, Fixed),
-        pauses: &mut Vec<EntityId>,
+        pauses: &mut Vec<(EntityId, EntityId)>,
         blockers: &mut Vec<crate::ground::Clear>,
     ) -> Option<StepDecision> {
         let entity = self.find(id)?;
@@ -587,19 +594,20 @@ impl World {
             .get(&id)
             .is_some_and(|route| route.points.len() == 1);
         // Who else the landing touches, scanned once so the target rule and the goal rule below read the
-        // same list: any live unit overlapping the landing, except the mover himself and his moving mates
-        // (the path-ignore list). A body that has not moved since the route was planned counts here even
-        // though the body loop walks past it: the route cannot account for a body standing on the contact
-        // point or the goal itself, and skipping it would walk the mover into his friend. Nothing is recorded
-        // here; a refusal records its own crowd for the replan, so a mere touch does not buy a search.
+        // same list: any live unit meeting the landing (touching counts, U36 ruled 2026-11-30), except the mover
+        // himself and his moving mates (the path-ignore list). A body that has not moved since the route was
+        // planned counts here even though the body loop walks past it: the route cannot account for a body standing
+        // on the contact point or the goal itself, and skipping it would walk the mover into his friend. Nothing
+        // is recorded here; a refusal records its own crowd for the replan, so a mere touch does not buy a search
+        // unless the walk names a body (then it joins the avoid list below).
         let mut crowded: Vec<EntityId> = Vec::new();
         if touches_target || pushing || finishing {
             for other in self.entities.iter().filter(|other| {
                 other.kind == EntityKind::Unit && other.id != id && Some(other.id) != target
             }) {
                 let reach = self.reach_raw(entity.unit, other.unit);
-                if (other.position.0.raw() - landing.0.raw()).abs() >= reach
-                    || (other.position.1.raw() - landing.1.raw()).abs() >= reach
+                if (other.position.0.raw() - landing.0.raw()).abs() > reach
+                    || (other.position.1.raw() - landing.1.raw()).abs() > reach
                 {
                     continue;
                 }
@@ -708,9 +716,10 @@ impl World {
             // says the unit is shrunk to a point and everything else grown - a box. `reach` is the two halves summed, so one
             // comparison per axis is the same test. A disc is strictly smaller than the box of the same half-extent, so the
             // disc took landings the original counts as collisions: measured over an acceptance match, **4,741 of 218,920**
-            // body-steps (2.17%) sat in the difference (`collision_probe`). Overlap is strict, not touching: the inclusive
-            // `<=` and the inset are P3's slice (`+0x268`, blocked on the matching binary).
-            if dx.abs() >= reach || dy.abs() >= reach {
+            // body-steps (2.17%) sat in the difference (`collision_probe`). Touching collides (U36 ruled 2026-11-30,
+            // inclusive `<=` per HD's `FUN_00840830` and DE's inclusive tile visit): only the `+0x268` inset stays
+            // P3's slice (blocked on the matching binary).
+            if dx.abs() > reach || dy.abs() > reach {
                 continue;
             }
             // **The path-ignore list** (`0x1242`, *"That's a path ignore unit"*): the mover's own group, and only while
@@ -760,8 +769,11 @@ impl World {
             // pass runs, so both have to be checked. Without the guard the mover re-arms his friend's pause on every refused
             // tick and the loser of a head-on never resumes: measured before it, **1876 ticks (93.8 s)** against the original's
             // 0.25-1.50 s.
-            if other.id.0 > id.0 && other.pause_remaining == 0 && !pauses.contains(&other.id) {
-                pauses.push(other.id);
+            if other.id.0 > id.0
+                && other.pause_remaining == 0
+                && !pauses.iter().any(|(loser, _)| *loser == other.id)
+            {
+                pauses.push((other.id, id));
             }
         }
         // A landing that *is* the walk's current goal and overlaps another live body is refused, even when the
