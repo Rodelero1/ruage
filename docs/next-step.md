@@ -1,4 +1,12 @@
-# LANDED 2026-12-02 — U31 arrival follows DE (all ruled slices landed; U32 live read + push owed)
+# OPEN — U32 static fixture closed 2026-12-02 (live args still owed; push owed)
+
+**Where this stands:** debugger lost to anti-debug (attach-then-crash even with ScyllaHide;
+WinDbg dies the same way). Plan B landed instead: owner's scenario + post-walk save parsed
+read-only — 120×120 all grass, 4 outposts + 1 archer, walk (63.5,40.5) → (80.625,56.917),
+23.7 tiles straight, towers ~3.8 off-lane. Straight-walk pin is buildable now; epilogue args
+(`0x141077870` ×3), entry/frontier stay UNREAD. U32 row updated, measurement filed
+(`docs/reviews/2026-12-02-u32-archer-walk.md`). No production change; pin suites + lib last
+verified green at `3559c42`; clippy/fmt clean.
 
 **Where this stands:** `arrival_seat` now tries 50 jittered face candidates refusing held bodies and blocked tiles
 (first round exact, outward-only xorshift jitter); all-held still jams, no clearance fit test (DE face sits at −200
