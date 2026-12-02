@@ -1,4 +1,26 @@
-# OPEN — U32 static fixture closed 2026-12-02 (live args still owed; push owed)
+# OPEN — S1 closed statically 2026-12-02, W1 authored (owner run + push owed)
+
+**Where this stands:** S1 static dataflow is closed — no debugger, no live
+process. Re-carved dump `.text` (0x3195000 B, 5,510 runs, zero gaps),
+disassembled all six regions: `0x141077870` arg roles named (ctx, object,
+two coords, commit owner, two ints + −1 sentinel), commit/redirect contract
+closed (0 = accepted, nonzero = redirected), driver `0x141078d60` three
+phases mapped (site 2 in-loop, sites 1/3 post-loop), entry margin confirmed
+unscaled in situ, frontier constants read (0.5 / 2²² / −0.01 / 1.0 / 1e-7 /
+4.0 / 7.5), 7500 budget consumer found (`0x141079522–541`, flag writer still
+open). Evidence: `docs/archive/research/de-s1-epilogue-dataflow-2026-12-02.md`
+(+ 7 numbered Win11 asks, only ask 7 blocks the port slice). W1 matrix
+authored: 4 scenarios cloned from the U32 fixture, roundtrip-verified,
+untracked at `/app/w1*.aoe2scenario` (never commit).
+Evidence: `docs/archive/research/de-w1-fixture-matrix-2026-12-02.md`.
+
+**Owed, by whom:**
+- Owner (Win11): run the 4 W1 scenarios, return 4 saves (recipe in the
+  W1 note; same parse pipeline as U32).
+- Push (controller): branch `de-pathfinding` ahead of `main`; fast-forward
+  push, no leveling (verify merge-base — `main` may have moved).
+
+Prior compacts below are history.
 
 **Signed 2026-12-02:** ADRs 0023 + 0024 — bank D341/D350/D356/D357 deleted, register smoothing/refinement deleted and arrival narrowed, decision-index + live regen in this commit; push still owed.
 
