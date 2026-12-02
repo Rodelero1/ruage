@@ -48,3 +48,6 @@ target/
 
 # Local machine notes (paths, keys); never commit.
 /git.md
+
+# Harness-local scaffolding (agent skills, scratch). Never commit.
+docs/superpowers/
