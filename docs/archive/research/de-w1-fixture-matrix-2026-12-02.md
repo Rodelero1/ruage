@@ -9,7 +9,7 @@ Stone wall const 117 (`config/names.toml:127`); archer const 4.
 | # | File | Setup | Order | Save as |
 |---|---|---|---|---|
 | W1a | `w1a-sealed-goal` | 1 archer (63.5,40.5); 8 stone walls ringing tile-center goal (90.5,60.5) | walk to (90.5,60.5), wait until Idle | `w1a-sealed.aoe2spgame` |
-| W1b | `w1b-crowded-arrival` | 8 archers ringed ±2 tiles around (63.5,40.5), no obstacles | select all, walk to (80.625,56.917), wait until all Idle | `w1b-crowded.aoe2spgame` |
+| W1b | `w1b-crowded-arrival` | 1 walker at (63.5,40.5); 5 holder archers arced east/north/south of the goal (82.3,56.9 / 81.8,58.3 / 80.6,58.6 / 79.4,58.3 / 82.0,55.6), southwest quadrant open | single-click ONLY the lone western walker, walk to (80.625,56.917), wait until Idle (holders are never ordered) | `w1b-crowded.aoe2spgame` |
 | W1c | `w1c-fork-gaps` | 1 archer (63.5,40.5); wall column x=72.5, y=36.5–60.5, gaps at y=48.5 (1-wide, on-lane) and y=54.5–56.5 (3-wide) | walk to (80.625,56.917), wait until Idle | `w1c-fork.aoe2spgame` |
 | W1d | `w1d-single-door` | 1 archer (63.5,40.5); wall column x=72.5, y=36.5–60.5, single gap at y=52.5 (off-lane) | walk to (80.625,56.917), wait until Idle | `w1d-door.aoe2spgame` |
 
@@ -20,12 +20,22 @@ at y≈48.7 — inside W1c's 1-wide gap by design, ~3.8 tiles above W1d's door.
 
 - **W1a**: does the sealed goal fall back to a closest point (which site
   fires — post-loop site 1/3 — and where the unit stops), or refuse?
-- **W1b**: eight units, one goal — arrival-seat spread vs pile; which
-  owners commit at site 2 in-loop under crowding.
+- **W1b**: single walker seating against 5 held bodies — which seat wins
+  with the southwest open, and does all-held-adjacent jam or slide.
 - **W1c**: 1-wide on-lane gap vs 3-wide off-lane — gap choice; threads
   the on-lane gap or detours. Box-growth evidence.
 - **W1d**: forced detour through an off-lane door — repath shape and
   the loop's best-cost tracking under a wall.
+
+## Formation confound (owner note 2026-12-02 — formations unimplemented)
+
+No W1 fixture orders a group: DE moves multi-unit selections in line
+formation (offset slots, formation keeping), which this engine does not
+implement, so any group order would measure formation offsets instead of
+the routing/arrival under test. W1b was redesigned for this: the crowd
+is 5 pre-placed standing holders, and only the lone walker is ever
+ordered — single-unit movement throughout. If a future fixture needs a
+moving crowd, it belongs to the formation slice, not the port slice.
 
 ## Run recipe (same pipeline as the U32 archer walk)
 
