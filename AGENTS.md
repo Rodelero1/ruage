@@ -124,3 +124,13 @@ The tests in `config/gamedata/`-dependent suites skip themselves when the genera
 
 - Write into `Age2HD/` — that is the game install, read-only, and it is not ours.
 - Commit a credential, a game data file, or anything under `build/` or `target/`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for Rodelero1/ruage. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: root `GLOSSARY.md` + `docs/adr/`. See `docs/agents/domain.md`.
