@@ -175,6 +175,32 @@ fn a_line_is_clear_only_when_no_blocked_tile_stands_on_it() {
 }
 
 #[test]
+fn u32_straight_walk_at_production_seam_is_one_waypoint() {
+    // U32 save-verified fixture (docs/reviews/2026-12-02-u32-archer-walk.md): 120x120
+    // all-grass, 4 off-lane outposts, walk (63.5,40.5) -> (80.625,56.917), 23.7 tiles
+    // straight. Production seam (`lib.rs:2118` via `plan_path_with`): `route_avoiding`
+    // with mover reach 0 (no pack on this box), empty avoid, foray_near true.
+    // Follow-DE ruling `bbca9ba`: expected value comes from the save, not the code.
+    let towers = [(67, 40), (71, 44), (75, 48), (79, 52)];
+    let ground = ground(120, 120, &towers);
+    let from = centre(63, 40);
+    // Exact goal from the save: 0.625 * SCALE = 12_500, 0.917 * SCALE = 18_340.
+    let to = (
+        Fixed::from_raw(80 * SCALE + 12_500),
+        Fixed::from_raw(56 * SCALE + 18_340),
+    );
+    let route = ground
+        .route_avoiding(SCALE, from, to, 0, &[], true)
+        .expect("open U32 lane is routable");
+    assert_eq!(
+        route.len(),
+        1,
+        "a straight 23.7-tile walk is one waypoint: {route:?}"
+    );
+    assert_eq!(route[0], to, "the walk ends where it was sent: {route:?}");
+}
+
+#[test]
 fn an_occupant_left_on_a_tile_frees_it_again() {
     // Counted, not flagged: the same tile can hold a tree and a wall, and an unbalanced pair leaves it blocked for ever.
     let mut ground = ground(8, 8, &[]);

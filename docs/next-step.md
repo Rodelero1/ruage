@@ -1,3 +1,9 @@
+# OPEN — straight-walk pin (U32 geometry, `route_avoiding`), W1 saves in hand
+
+**Where this stands:** W1 saves arrived and parsed read-only (W1A fallback 1.70 outside wall, Idle; W1B 0.39; W1C 0.49; W1D 0.48, all Idle); W1b redesigned to 5 holders + 1 lone walker (no group order); U37 filed (formations postponed, single-mover pins only); BeautifulRust wired (`rust-best-practices` + `rust-review`). Next: straight-walk pin at the production seam, then W1 answers filing, then Task 7 STAGE 2, then 0025 verdict.
+
+**Prior implementation (what the pin guards):** `Ground::route` (`crates/sim/src/ground.rs:319`), `route_avoiding` (`:332`), `route_with` (`:423`), `solid_rects` (`:355`); sole production caller `crates/sim/src/lib.rs:2118` via `plan_path_with`. Pins today: `crates/sim/tests/ground.rs` 6 tests (`a_clear_walk_is_one_straight_line`, wall, walled-in goal, line-clear, occupant count). U32 fixture (save-verified): 120×120 all-grass, towers (67.5,40.5)/(71.5,44.5)/(75.5,48.5)/(79.5,52.5), walk (63.5,40.5)→(80.625,56.917) 23.7 tiles straight, towers off-lane. Follow-DE ruling `bbca9ba` applies; no new ADR, no glossary change.
+
 # OPEN — S1 closed statically 2026-12-02, W1 authored (owner run + push owed)
 
 **Where this stands:** S1 static dataflow is closed — no debugger, no live
