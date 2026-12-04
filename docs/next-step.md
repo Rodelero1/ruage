@@ -1,3 +1,7 @@
+# OPEN — W1 answers filed (ask 7 closed), port slice unblocked
+
+**Where this stands:** W1 answers filed black-box (`docs/reviews/2026-12-04-w1-answers.md`): sealed→post-loop fallback 1.70 outside (W1A), open→in-loop accept with arrival-seated 0.39/0.49/0.47 (W1B/C/D; W1D corrected 0.48→0.475). Straight-walk pin landed `f94f077`, pushed. Next: Task 7 STAGE 2 finalize + whole-branch review, then 0025 verdict (still parked on owner).
+
 # OPEN — straight-walk pin (U32 geometry, `route_avoiding`), W1 saves in hand
 
 **Where this stands:** W1 saves arrived and parsed read-only (W1A fallback 1.70 outside wall, Idle; W1B 0.39; W1C 0.49; W1D 0.48, all Idle); W1b redesigned to 5 holders + 1 lone walker (no group order); U37 filed (formations postponed, single-mover pins only); BeautifulRust wired (`rust-best-practices` + `rust-review`). Next: straight-walk pin at the production seam, then W1 answers filing, then Task 7 STAGE 2, then 0025 verdict.
