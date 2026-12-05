@@ -1,3 +1,7 @@
+# OPEN — sign 0025 (owner verdict: sign), diagnose villager pass-through/stack reports
+
+**Where this stands:** owner signed 0025 (in progress this slice); two new field reports to diagnose, not fix yet — (1) villagers walking against each other walk through instead of one repathing, (2) villagers still stack. Phase 1 done by code read: prime suspect is the past-test ghosting (`is_past`, `lib.rs:3521`) + mid-route scan gate (`motion.rs:604`) + replan `held` press-through (`motion.rs:466-484`); villager pass-through is NOT permitted by any ADR (D237 made villagers solid), while stacking has named permissions (D52 work-goal piling, 0024 all-held jam, D207 military mates). Next: repro fixtures for both reports, then fix test-first.
+
 # OPEN — W1 answers filed (ask 7 closed), port slice unblocked
 
 **Where this stands:** W1 answers filed black-box (`docs/reviews/2026-12-04-w1-answers.md`): sealed→post-loop fallback 1.70 outside (W1A), open→in-loop accept with arrival-seated 0.39/0.49/0.47 (W1B/C/D; W1D corrected 0.48→0.475). Straight-walk pin landed `f94f077`, pushed. Next: Task 7 STAGE 2 finalize + whole-branch review, then 0025 verdict (still parked on owner).
