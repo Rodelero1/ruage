@@ -2,9 +2,18 @@
 
 # Review notes
 
-**379 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**382 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
+
+## 2026-12-05 (1)
+
+- **2026-12-05 - prior-art watch: openaok browser merge, one AI fix, no action owed** — `2026-12-05-prior-art-watch.md` · Documentation only: 32 lines added to docs/prior-art.md and this note. No crates/,
+
+## 2026-12-04 (2)
+
+- **Review — straight-walk pin at `route_avoiding` (U32 geometry)** — `2026-12-04-straight-walk-pin.md`
+- **W1 answers — S1 ask 7 closed black-box (4 saves, read-only)** — `2026-12-04-w1-answers.md` · Two corrections to the prior compact: W1D is 0.47, not 0.48 (0.475 rounds down); and the W1A (90.495,60.453) records inside the sealed tile are NOT the walker ...
 
 ## 2026-12-02 (2)
 

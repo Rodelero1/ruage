@@ -31,6 +31,38 @@ comes back to life is caught on the day it moves, rather than up to a fortnight 
 - `/opt/data/scripts/prior_art_watch.py` is a **shim** that runs the repo copy. It exists because the
   scheduler requires its scripts in its own directory; it must stay a shim or the two copies drift.
 
+## 2026-12-05 — openaok: one AI sequencing fix inside a browser-build merge, no sim change
+
+**`Zaydme/openaok`, 11 commits (`95cb8a05` → `3dc1c63e`), all 2026-12-05 (0d idle, due on head-move).**
+Ten of the eleven are the Emscripten browser build merged as one branch: the game compiles to
+WebAssembly and plays in a page from `web/package.py`-prepared data (`web/`, `src/hal/NetWeb.cpp`,
+Emscripten CI in `.github/workflows/web.yml`), plus the platform fixes around it — a WebSocket-relay
+lobby (`7909b02`), canvas scaling, Switch-style pad mapping on Android (`6db259a`), case-insensitive
+Arial lookup (`d60c430`). One commit is engine-shaped: `c010099` — the computer player's boar hunt
+now waits while the party is still cutting the killed boar's carcass (new `Cutting` guard in
+`src/ai/Economy.cpp`, checking `Worker::target_resource` for a `Corpse` with `current_amount > 0`)
+before it hunts another, with a new `BoarHuntCheck` fixture (Easy, Black Forest, seed 6, 6 minutes)
+asserting the order and that Easy does not starve into resigning. Notably the determinism **GOLDEN
+is unchanged** (`entities=1970 ticks=3000 hash=e3ee8d61ecf85d23`, identical at both shas), so the
+sequencing fix moves no hashed state in the check's scenario — the new fixture pins the behaviour,
+not the hash.
+
+**Divergence: nothing new.** Their tick stays an ordered 60 Hz in 32.32 fixed point (their check
+script states it outright); ours stays 20 Hz, seconds-not-ticks (D16). The browser/WebSocket-lobby
+work is outside our platform plan (native Linux/Windows/macOS). No approach of theirs is better
+than ours this week at any cost worth pricing.
+
+**Study list: nothing this week.** The `Cutting` guard is ten lines and the rule it encodes
+(hunters finish the carcass first) is one sentence; no hour of reading is owed.
+
+**Never copy: nothing crossed.** MIT top-level licence, unchanged; the vendored
+`third_party/genieutils` dat reader and the LGPL-2.1 decoder note in their README keep the same
+standing as before — rules may be cited, code stays theirs.
+
+**Open questions: none answered, no recorded decision changed.** U30 (AI and mod support after the
+register empties) stays a direction, not a task; openaok's hunt-ordering fix is a data point for
+it, nothing more.
+
 ## 2026-11-30 — the monthly sweep: eight candidates, one worth a watch, none an engine to adopt
 
 No watched project was due: the gate checked all **15** at 09:00 and printed no project line, and
