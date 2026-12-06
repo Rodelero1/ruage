@@ -1,4 +1,6 @@
-# CLOSED — 0023 amendment signed (fix homed to crowd-separation, verdict 2026-12-06)
+# CLOSED — 0023 amendment signed (fix homed to 0018 amendment, verdict 2026-12-06)
+
+**Where this stands:** owner signed the 0023 amendment and ruled the fix amends 0018 (the no-press-floor clause lives there; no new ADR), not a new record. Next: game evidence for sequential presses + priced mechanisms, then the fix slice test-first against the red staggered spec, landing as a 0018 amendment.
 
 **Where this stands:** owner signed the amendment and ruled the fix lives in the crowd-separation row, not 0023. Status flipped to Signed, decision sentence closed on the home, checklist boxes checked, index/live regen no-op, pushed. Next: the fix slice itself, test-first against the red staggered spec (`overlap.rs::eight_villagers_staggered_to_one_tile_keep_a_stack_floor`), landing in a crowd-separation row.
 
