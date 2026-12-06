@@ -1,7 +1,7 @@
 # ADR 0023: the planner routes round bodies, the solver sees them, long walks stop beside sealed ground
 
 - **D-id alias:** D341, D350
-- **Status:** Signed 2026-12-02. Deleted 2 bank rows on sign-off: D341, D350.
+- **Status:** Signed 2026-12-02; amended DRAFT 2026-12-06 (sequential-arrival goal press measured, verdict owed). Deleted 2 bank rows on sign-off: D341, D350; the amendment deletes none.
 
 ## Context
 
@@ -19,6 +19,8 @@ The owner order of 2026-11-30 sends pathfinding after the original game and park
 
 **The solver is the interim engine; the port is ruled and scheduled.** Every route comes from the solver described above; replays do not match footstep for footstep. The keep-or-port question was ruled 2026-12-01: port the newer game's PathingSystem. The solver stays until that port slice lands. The port's evidence bar is live attribution of the newer game's post-search candidate at its three epilogue call sites plus the entry/frontier structure, and no structure claim may borrow the table's unread addresses until that read exists. A straight-walk fixture for that slice is closed statically: 120×120 all grass, four outposts plus one archer, walk (63.5,40.5) → (80.625,56.917), 23.7 tiles straight with the lane clear — the straight-line bar holds on the game's own data, and the port slice must walk it straight.
 
+**A goal a body sits on is still approached as close as can be, and sequential arrivals can settle onto the occupied point.** A search that meets a standing body plans round it, but a goal the body already occupies stays a goal — the plan comes as close as the ground allows. Measured 2026-12-06 on the same eight-villagers-to-one-tile scene: orders in one tick jam at 0.172 tiles closest-pair (the ruled crowd jam — below the 0.400 standoff, holding a floor); the same eight staggered one tick apart settle at 0.000, two villagers Idle on the goal's exact centre. The press has no floor for a plain move: the step's on-goal refusal answers only a walk that names a body, and the fifty-tries arrival seat answers only gather arrivals — a target-less move to a tile is seated by neither, so each late arrival keeps the closest point it can reach, which is the occupied point itself. Pins: `overlap.rs::eight_villagers_ordered_to_one_tile_never_walk_through_each_other` (same-tick jam, green) and `overlap.rs::eight_villagers_staggered_to_one_tile_keep_a_stack_floor` (staggered floor at a quarter of the standoff, red spec). No production line changes with this record; the floor for sequential move-order arrivals is measured and open, and its fix decides whether the floor lives here or in a crowd-separation row.
+
 ## Evidence (original game first, adjacent sources second, disagreements parked)
 
 1. **Original game first.** The older binary's segment chain, refinement span walk, and per-object passability test are located by function and cited above; the newer binary's walk entry, blocked test, segment test, and post-search candidate are mapped with call sites in the plan's read table, with the candidate's argument dataflow parked unread at all three epilogue call sites and no entry/frontier structure isolated. The parent-path shape from the older game is refuted in the newer game (zero future-chain strings in binary and dump). The straight-walk fixture is game-true on both ends: the scenario parses to 120×120 all grass with four outposts and one archer at the placed spots, and the post-walk save holds the same four towers plus the archer at (80.625,56.917) — 23.7 tiles straight, lane clear. Binary paths normalised to `/app/ruage/AoE2DE/` and `/app/ruage/Age2HD/`.
@@ -27,12 +29,13 @@ The owner order of 2026-11-30 sends pathfinding after the original game and park
 
 ## What this commits us to
 
-Plans route round every body that is not verifiably moving, segments and crossings consult bodies by construction, long walks stop beside sealed ground instead of entering it, the solver is the interim engine until the ruled port lands, and the straight-walk fixture is the bar that port must meet.
+Plans route round every body that is not verifiably moving, segments and crossings consult bodies by construction, long walks stop beside sealed ground instead of entering it, the solver is the interim engine until the ruled port lands, and the straight-walk fixture is the bar that port must meet. A goal a body sits on is still approached as close as can be; the floor for sequential move-order arrivals onto that goal is measured and open, not committed.
 
 ## Register rows (signed 2026-12-02)
 
 - Deleted on sign: **the tier's smoothing** (the body-blind leg it describes belonged to the deleted tier; the solver sees bodies in all three places, pinned); **the tier's refinement** (the geometric interpolation it describes belonged to the deleted tier; crossings stand outside bodies, pinned).
 - Left OPEN, named: **the routing engine** (port ruled 2026-12-01, slice scheduled; the epilogue args and entry/frontier stay unread); **the levelled search's activation** (the sixteen-tile tier it describes is gone, but the solver's search-area bound is a different mechanism and the port question owns it); the **crowd's separation** row (move-order crowds are out of these slices' scope); unknown **U32** owns this record's engine question — its straight-walk fixture is closed, its live attribution is still owed.
+- Left OPEN by the 2026-12-06 amendment, named: **the sequential-arrival goal press** (staggered move-order arrivals settle onto the occupied goal at 0.000 against the 0.100 floor while same-tick arrivals jam at 0.172; no on-goal refusal for target-less moves, arrival seat gather-only; red spec `overlap.rs::eight_villagers_staggered_to_one_tile_keep_a_stack_floor`; fix and verdict owed).
 
 ## Sign-off checklist (pins green, verdict owed)
 
@@ -40,3 +43,5 @@ Plans route round every body that is not verifiably moving, segments and crossin
 - [x] `cargo clippy --offline --all-targets -- -D warnings` clean, `cargo fmt --check` clean (per-slice notes)
 - [x] Owner verdict: sign 2026-12-02.
 - [x] On sign: delete 2 bank rows (smoothing, refinement), MANIFEST per-D-id rows → 0023, `make decision-index`, regen live files, review note already exists (four slice notes, each with Performance + Stability)
+- [ ] Owner verdict on the 2026-12-06 amendment: sign / amend / rework (staggered floor red spec, same-tick jam green, no production change; sign-off decides whether the floor lives here or in a crowd-separation row)
+- [ ] On sign of the amendment: no bank-row deletions (no bank row describes the sequential press); `make decision-index`, regen live files, review note `docs/reviews/2026-12-06-0023-amendment.md` (Performance + Stability)

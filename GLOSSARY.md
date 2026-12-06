@@ -10,3 +10,5 @@ Canonical terms for the decision record. Implementation-free: no file paths as d
 - **Parked:** A contradiction or out-of-scope item recorded with its reason, to be settled by its own branch. Not a refusal.
 - **Superseded:** An old row replaced by a signed ADR. The old text stays until sign-off, then is deleted per the manifest.
 - **Manifest:** The single mapping of every D-id to its ADR successor (or parked/dropped-with-reason). The only trace after deletion.
+- **Jam:** A crowd pressed together by arrival or collision that still holds bodies apart — contact is allowed, co-location is not.
+- **Stack:** Two or more bodies settled onto one spot — centres coincident, not merely touching. What the jam allows short of.

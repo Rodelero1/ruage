@@ -1,3 +1,7 @@
+# OPEN — 0023 amendment drafted (sequential-arrival goal press), owner verdict owed
+
+**Where this stands:** amendment drafted 2026-12-06, not signed. Records the measured split — same-tick crowd jams at 0.172 (ruled jam, green), staggered crowd stacks at 0.000 (open defect, red spec) — with the mechanism verified against the tree (arrival seat has one caller, the gather arm; the step's on-goal refusal answers only walks naming a body). No production lines changed; GLOSSARY gains Jam/Stack. Next: owner verdict (sign / amend / rework), then the fix slice test-first.
+
 # OPEN — villager repro fixtures landed (1 RED spec, 1 green pin), ADR verdict owed
 
 **Where this stands:** both fixtures written test-first, both watched failing. (1) Overlap staggered stack floor: RED as designed - staggered crowd settles at 0.000 (two Idle on (34,34)'s centre) where the same-tick control jams at 0.172; the goal press has no floor when arrivals come one by one. (2) Head-on mid-lane rester: GREEN pin after two fixture bugs were found by measurement (open field dodges - must use corridor; disc detector misses the (0.31,0.50) corner slip - must use the engine's box; dodge replan lands during the rester's walk - snapshot ahead of it). Pre-existing `replan.rs` red triaged: same dodge disease on open row 4, needs the corridor scene. No production lines changed. Next: ADR verdict - 0023 amendment vs new row for the staggered goal-press stack - owner call with this evidence.
