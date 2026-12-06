@@ -297,3 +297,124 @@ fn the_loser_stands_for_the_drawn_pause() {
         first_stand
     );
 }
+
+/// **A man who stops mid-lane under an in-flight route is answered by the chain, not ghosted.**
+///
+/// Plan-time says his square is solid (0023: stands are obstacles to the search that meets them);
+/// step-time answers a rester who moved after the route was drawn with one re-plan and a pause,
+/// after which he reads as past and the winner walks through (D210/D320). What must never happen
+/// is the silent shape: the walker pressing through a rester with no pause drawn and no re-plan
+/// issued. So this asserts the chain ran - a pause was seen, a re-plan was issued, the rester
+/// became past, and the ticks spent inside him while not past fit in the 1.5 s window (60 ticks) -
+/// not that the pair never crosses (crossing after the chain is the ruled head-on outcome).
+#[test]
+fn a_mid_lane_rester_is_answered_by_pause_and_replan() {
+    // **In the corridor, where no route round exists** (same ground as
+    // `the_loser_stands_for_the_drawn_pause`): knights are 0.25 + 0.25 across a one-tile lane, so
+    // the walker cannot do what the open-field version did - plan round the rester and never come
+    // within reach (measured: the open-field draft met nothing). A meeting here is forced, and the
+    // only answers are the chain or the ghost.
+    let Some(mut world) = corridor_world() else {
+        return;
+    };
+    let a = EntityId(9_500);
+    let b = EntityId(9_501);
+    spawn_knight(&mut world, a, 6, 11);
+    spawn_knight(&mut world, b, 10, 11);
+    world.step().expect("the spawns land");
+
+    // The walker first, so his route predates the rester's last move.
+    world.submit(Command::Move {
+        target: None,
+        unit: a,
+        to: (14, 11),
+    });
+    world.step().expect("the walker's route lands");
+
+    // Snapshot before the rester moves: the dodge replan fires while the rester is still walking
+    // into his stance (measured: the only replan landed in that window), and a 2-tick ally pause
+    // is long gone 600 ticks later. Everything below is counted from here.
+    let reach = world.reach_between(a, b).raw();
+    let repaths_before = world.repaths();
+    let mut contact = false;
+    let mut inside_not_past: u64 = 0;
+    let mut got_past = false;
+    let mut pause_seen = false;
+    let mut note = |world: &World| {
+        if world
+            .entity(b)
+            .is_some_and(|entity| entity.pause_remaining > 0)
+            || world
+                .entity(a)
+                .is_some_and(|entity| entity.pause_remaining > 0)
+        {
+            pause_seen = true;
+        }
+        let (pa, pb) = (
+            world.position(a).expect("alive"),
+            world.position(b).expect("alive"),
+        );
+        let (dx, dy) = (
+            (pa.0.raw() - pb.0.raw()).abs(),
+            (pa.1.raw() - pb.1.raw()).abs(),
+        );
+        // **The engine's own contact shape is the box, not the disc** (P16/D339/U36: four `<=` on
+        // the grown axis-aligned boxes). A corridor slip-past at (0.31, 0.50) touches the box while
+        // the Euclidean disc still reads clear - the first draft of this fixture used the disc and
+        // measured "never met" while the engine had met and replanned (1 replan, walker through).
+        let touching = dx <= reach && dy <= reach;
+        if touching {
+            contact = true;
+        }
+        let past = world.is_past(a, b);
+        if touching && !past {
+            inside_not_past += 1;
+        }
+        if past {
+            got_past = true;
+        }
+    };
+
+    // The rester moves after the walker's route exists, then stops: last_moved is newer than the
+    // walker's creation stamp, which is exactly the not-past case (D320). One tile toward the
+    // walker, quickly, so he is standing long before the walker arrives.
+    world.submit(Command::Move {
+        target: None,
+        unit: b,
+        to: (9, 11),
+    });
+    for _ in 0..40 {
+        world.step().expect("a tick");
+        note(&world);
+    }
+    world.submit(Command::Stop { unit: b });
+    world.step().expect("the stop lands");
+    note(&world);
+    world.step().expect("he has not moved this tick");
+    note(&world);
+
+    for _ in 0..600 {
+        world.step().expect("a tick");
+        note(&world);
+    }
+    assert!(
+        contact,
+        "MEASURED the walker never came inside the reach: the fixture did not meet"
+    );
+    assert!(
+        pause_seen,
+        "no pause was drawn on either man in 600 ticks against a mid-lane rester"
+    );
+    assert!(
+        got_past,
+        "the rester never became past after the walker's re-plan: the re-plan keeps the old stamp"
+    );
+    assert!(
+        inside_not_past <= 60,
+        "the walker spent {inside_not_past} ticks inside a rester who was not past: the chain answers in one re-plan and a pause of at most 1.5 s (60 ticks)"
+    );
+    assert!(
+        world.repaths() > repaths_before,
+        "no re-plan was issued in 600 ticks against a mid-lane rester"
+    );
+}

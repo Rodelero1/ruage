@@ -1,3 +1,11 @@
+# OPEN — villager repro fixtures landed (1 RED spec, 1 green pin), ADR verdict owed
+
+**Where this stands:** both fixtures written test-first, both watched failing. (1) Overlap staggered stack floor: RED as designed - staggered crowd settles at 0.000 (two Idle on (34,34)'s centre) where the same-tick control jams at 0.172; the goal press has no floor when arrivals come one by one. (2) Head-on mid-lane rester: GREEN pin after two fixture bugs were found by measurement (open field dodges - must use corridor; disc detector misses the (0.31,0.50) corner slip - must use the engine's box; dodge replan lands during the rester's walk - snapshot ahead of it). Pre-existing `replan.rs` red triaged: same dodge disease on open row 4, needs the corridor scene. No production lines changed. Next: ADR verdict - 0023 amendment vs new row for the staggered goal-press stack - owner call with this evidence.
+
+# OPEN — repro fixtures for the two villager reports (RED first, no production lines)
+
+**Where this stands:** 0025 signed (`33f0b8f`, pushed). Phase 1 done by code read: plan-time half solid (0023), step-time half ghosts (D210/D213/D320: a body that stops after the route was planned reads as past) + mid-route scan gate (`motion.rs:604`) + replan `held` press-through (`motion.rs:466-484`). Next: overlap stack-floor RED (settled floor 0.1, staggered orders) then head-on chain RED (mid-lane stopper on the meeting scene: pause drawn + replan issued, inside-not-past ≤ 60), watched failing, then triage the pre-existing `replan.rs` red (walker-never-in-reach).
+
 # OPEN — sign 0025 (owner verdict: sign), diagnose villager pass-through/stack reports
 
 **Where this stands:** owner signed 0025 (in progress this slice); two new field reports to diagnose, not fix yet — (1) villagers walking against each other walk through instead of one repathing, (2) villagers still stack. Phase 1 done by code read: prime suspect is the step-time half of the stand-is-solid rule — `is_past` (`lib.rs:3521`) + mid-route scan gate (`motion.rs:604`) + replan `held` press-through (`motion.rs:466-484`). Plan-time half (0023: stands are obstacles) is solid; the ghosting is at step time (D210/D213/D320: a body that stops after the route was planned reads as past). Repro fixtures next, then fix test-first.

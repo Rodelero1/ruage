@@ -431,3 +431,46 @@ fn a_passer_by_does_not_move_the_seated_gatherers() {
         "the passer-by never crossed the ring: {walking_ticks} ticks of walking"
     );
 }
+
+/// **A staggered crowd settles into a jam, never a stack** (stack floor for the D289 jam rule).
+///
+/// The eight-to-one-tile crowd is ruled to jam below the 0.400 standoff (D289: the owner said
+/// *"let the crowds jam"*). What the reports still claim is a *stack* - bodies pressed onto one
+/// point. This is the same scene as `eight_villagers_ordered_to_one_tile` but with the orders
+/// staggered one tick apart, so no two routes share a creation tick and the group stamp cannot
+/// hide a same-tick artefact (villagers are never mates, `step.rs`, but the stagger removes the
+/// question). The bar is the floor, not the standoff: settled closest-pair at or above a quarter
+/// of the standoff (0.100 tiles) is the ruled jam; below it is two centres on one spot.
+#[test]
+fn eight_villagers_staggered_to_one_tile_keep_a_stack_floor() {
+    let Some(pack) = pack() else { return };
+    let mut world = a_world(&pack);
+    let mut ids = Vec::new();
+    for nth in 0..8u32 {
+        let column = 30 + i64::from(nth % 4) * 2;
+        let row = 30 + i64::from(nth / 4) * 2;
+        ids.push(a_villager(&mut world, 9_700 + nth, (column, row)));
+    }
+    for id in &ids {
+        world
+            .submit_checked(Command::Move {
+                target: None,
+                unit: *id,
+                to: (34, 34),
+            })
+            .expect("a walk order");
+        world.step().expect("the stagger lands");
+    }
+
+    for _ in 0..400 {
+        world.step().expect("a tick");
+    }
+    // Measured 2026-12-06: same-tick crowd settles at 0.172 (jam, above the floor); staggered settles
+    // at 0.000 - villagers 9705+9706 both Idle on (34,34)'s centre (690000, 690000). Same scene, same
+    // goal, different creation ticks: the goal press has no floor when arrivals come one by one.
+    let settled = closest_pair(&world, &ids);
+    assert!(
+        settled >= 0.100,
+        "MEASURED the staggered crowd stacked: settled closest-pair {settled:.3} tiles, floor is 0.100 (quarter of the 0.400 standoff)"
+    );
+}
