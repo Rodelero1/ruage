@@ -1,4 +1,6 @@
-# OPEN — 0024 amendment landing (owner: yes), then fix slice test-first
+# CLOSED — Hammer A landed test-first (owner: proceed, sub-agent loop, OCR adversarial review)
+
+**Where this stands:** Hammer A green and pushed. `6689468` (production: seat-holder refusal + ejection) + `752b8a3` + `e1b25a2` (stale press-rule tests to contact floor) + `706d764` (ejection by box gap per OCR high finding). Both crowd specs off -8000 red; rester chain green; full suite has only the 8 triaged pre-existing reds. Overlap bin 36.93 s vs 37.27 s baseline. OCR review (session-model override, gateway rejects kimi-k2.7-code): 2 findings — high fixed round 3, medium parked with measurement. Standing items flagged in `docs/reviews/2026-12-07-hammer-a.md`: seat-holder trigger past-independence (owner sign-off owed), 0024 all-held wait still open in production, `replan.rs` open-field dodge still owed. Next: owner call on the standing items, then the 0024 production slice.
 
 **Where this stands:** 0018 amended+signed (`1a5846e`, pushed, in sync). Now 0024 the same way: all-held flips jam → wait, with the gather refinement (no same-kind source in search distance → go there instead, else wait, keeps order and retries); rule uniform across every resource kind. Next: land the 0024 amendment edit + review note, commit, push.
 
