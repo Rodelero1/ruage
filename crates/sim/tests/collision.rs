@@ -161,6 +161,10 @@ fn a_crowd_sent_to_one_place_presses_but_does_not_merge() {
     // **The assertion used to be "no two share a tile"** - that was the tile rule speaking. A body's standoff is its
     // footprint now (C), so the crowd is judged by distance: two bodies may stand in one tile and may not stand inside
     // each other.
+    // **Correction 2026-12-07 (Hammer A, 0018 amendment): the floor is contact, not the press.** D289's press
+    // (measured 6746 raw inside an 8000 footprint) is superseded: settled pairs keep their own radii sum via
+    // `reach_between`, so every pair stands at or outside its own reach. The fn name is historical (cited by
+    // `docs/reviews/2026-11-19-d289-the-crowd-jams.md`); "presses" now means at contact, "merge" means inside it.
     for (n, first) in [a, b, c].iter().enumerate() {
         for second in [a, b, c].iter().skip(n + 1) {
             let reach = world.reach_between(*first, *second).raw();
@@ -170,13 +174,12 @@ fn a_crowd_sent_to_one_place_presses_but_does_not_merge() {
             );
             let (dx, dy) = (one.0.raw() - two.0.raw(), one.1.raw() - two.1.raw());
             let apart = (dx * dx + dy * dy).isqrt();
-            // **A crowd presses** (D289): the original's players describe men standing pressed on one spot, so the claim is
-            // no longer that footprints never overlap - it is that they never *merge*. Measured after the cut, the closest
-            // pair of this crowd stands **6746 raw** inside an **8000 raw** footprint.
+            // Measured with Hammer A: the closest pair of this crowd stands **17745 raw** apart against an
+            // **8000 raw** footprint - jammed at contact, never merged.
             assert!(
-                apart < reach,
-                "two units of one order stand {apart} raw units apart, merging into each other where the {reach} footprint \
-                 allows a quarter of it: {:?} and {:?}",
+                apart >= reach,
+                "two units of one order stand {apart} raw units apart, inside the {reach} footprint they must keep: \
+                 {:?} and {:?}",
                 tile_of(&world, *first),
                 tile_of(&world, *second)
             );

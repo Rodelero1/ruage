@@ -160,7 +160,6 @@ fn eight_villagers_ordered_to_one_tile_never_walk_through_each_other() {
     // their own pair's radii sum as variables (two villagers 0.4, villager+cavalry larger), computed per
     // pair, never as a constant. So this test now asserts the floor per pair — and is red until the fix.
     // (The corridor exception stands: through-the-paused-one only when there is no room, D210.)
-    let scale = world.scale();
     let mut worst = i64::MAX;
     for (nth, a) in ids.iter().enumerate() {
         for b in ids.iter().skip(nth + 1) {
@@ -481,7 +480,6 @@ fn eight_villagers_staggered_to_one_tile_keep_a_stack_floor() {
     // Corrected 2026-12-07: re-measured, BOTH scenes settle at 0.000 with every Idle pair under
     // contact (the 0.172 above is stale, from before the wedge changes). The owner's rule uses variables,
     // not the quarter-standoff constant: every pair keeps its own radii sum. Red until the fix.
-    let scale = world.scale();
     let mut worst = i64::MAX;
     for (nth, a) in ids.iter().enumerate() {
         for b in ids.iter().skip(nth + 1) {
