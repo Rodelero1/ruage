@@ -125,11 +125,11 @@ fn villagers_on_one_bush_converge_on_it() {
             .expect("a gather order");
     }
 
-    // Bodies touch at 0.4 of a tile (two villagers of radius 0.2); a tenth of a tile of overlap is visible, so the bound is
-    // 0.36 - two bodies may stand in the same *place* only as closely as their own width allows.
-    let contact = (scale as f64 * 0.36) as i64;
+    // Bodies touch at 0.4 of a tile (two villagers of radius 0.2); the owner's rule 2026-12-07 keeps
+    // every settled pair at its own radii sum, so the bound below is per pair, never a constant.
     let mut worst = i64::MAX;
     let mut worst_pair = (EntityId(0), EntityId(0));
+    let mut worst_reach = 0i64;
     for _ in 0..400 {
         world.step().expect("a tick");
         let living: Vec<(EntityId, (Fixed, Fixed))> = world
@@ -142,26 +142,26 @@ fn villagers_on_one_bush_converge_on_it() {
             for (b, at_b) in living.iter().skip(index + 1) {
                 let (dx, dy) = (at_a.0.raw() - at_b.0.raw(), at_a.1.raw() - at_b.1.raw());
                 let gap = (dx * dx + dy * dy).isqrt();
-                if gap < worst {
+                let reach = world.reach_between(*a, *b).raw();
+                if gap - reach < worst - worst_reach {
                     worst = gap;
+                    worst_reach = reach;
                     worst_pair = (*a, *b);
                 }
             }
         }
     }
-    // **They press together, and never onto one point** (D290, D293). The seat book that kept them a body apart is gone, and the
-    // original has no press floor at all - its depenetration is computed and discarded - so "overlap on screen" is the game. What
-    // is still a defect is two bodies at one point: measured after the cut, this crowd presses to **0.00** tiles, and 0.00 is the
-    // limit that separated it from a stack.
-    // **The claim is convergence, and nothing stronger** (D290): the original's depenetration is computed and discarded, so its
-    // bodies may overlap to *any* depth - measured here at **0.00** tiles, two men on one point, which is what an engine with no
-    // press floor produces and what the players see when a crowd is packed. The old bound was the seat book's, not the game's.
+    // **They queue at contact, never onto one point** (owner 2026-12-07, superseding D290/D293). The old shape
+    // pressed the crowd to **0.00** tiles - two men on one point - which is the stacking the owner reports.
+    // What this pins now is the floor: every pair keeps its own radii sum while converging on the bush.
     assert!(
-        worst < contact,
-        "villagers {} and {} stayed {:.2} tiles apart - the crowd did not converge on the bush at all",
+        worst >= worst_reach,
+        "villagers {} and {} overlap at {} raw against their {} reach: the crowd sits on itself instead of \
+         queueing at contact",
         worst_pair.0.0,
         worst_pair.1.0,
-        worst as f64 / scale as f64
+        worst,
+        worst_reach
     );
 }
 

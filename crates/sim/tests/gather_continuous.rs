@@ -105,13 +105,6 @@ fn nodes(world: &World) -> Vec<EntityId> {
         .collect()
 }
 
-fn gap(world: &World, a: (Fixed, Fixed), b: (Fixed, Fixed)) -> f64 {
-    let scale = world.scale() as f64;
-    let dx = a.0.raw() as f64 / scale - b.0.raw() as f64 / scale;
-    let dy = a.1.raw() as f64 / scale - b.1.raw() as f64 / scale;
-    (dx * dx + dy * dy).sqrt()
-}
-
 /// **Ten men work one bush, a body apart.** The owner's own save shows exactly that, and the engine stopped at nine because a
 /// table said nine. Nothing may be closer than a diameter (0.40) - that is the *one* rule.
 #[test]
@@ -187,10 +180,21 @@ fn ten_men_ask_for_one_bush_and_seven_press_into_it() {
         .iter()
         .filter_map(|id| world.position(*id))
         .collect();
-    let mut closest = f64::MAX;
-    for a in 0..spots.len() {
-        for b in (a + 1)..spots.len() {
-            closest = closest.min(gap(&world, spots[a], spots[b]));
+    let mut closest = i64::MAX;
+    let mut closest_reach = 0i64;
+    for (n, a) in working.iter().enumerate() {
+        for b in working.iter().skip(n + 1) {
+            let (pa, pb) = (
+                world.position(*a).expect("a position"),
+                world.position(*b).expect("a position"),
+            );
+            let (dx, dy) = (pa.0.raw() - pb.0.raw(), pa.1.raw() - pb.1.raw());
+            let dist = (dx * dx + dy * dy).isqrt();
+            let reach = world.reach_between(*a, *b).raw();
+            if dist < closest {
+                closest = dist;
+                closest_reach = reach;
+            }
         }
     }
     // **Not one body's width apart, but one place each** (D356's ruling 1, the owner 2026-11-22: *"the second man steps to the
@@ -198,19 +202,35 @@ fn ten_men_ask_for_one_bush_and_seven_press_into_it() {
     // inside **0.40** of a tile, because D289/D293 handed out no seats and let the crowd jam. The rule is now the game's own: an
     // arriving man is *placed*, `func_002699A0`'s `ext_a + ext_b + 0.01` along one side, so two men on one node stand at least
     // their own two radii apart and both keep working.
+    // **Compared in raw units** (2026-12-07): exact contact is 8000 raw, which the tile float reads as 0.3999…
+    // and fails against a 0.40 literal - measured. The rule is per-pair variables, never a constant.
     assert!(
-        closest >= 0.40,
-        "MEASURED the closest pair {closest:.3} tiles apart: an arriving man is placed a body's width from the one already there (D356)"
+        closest >= closest_reach,
+        "MEASURED the closest pair {closest} raw apart against their {closest_reach} reach: two men on one node \
+         stand at least their own two radii apart (D356)"
     );
-    // **Each circle touches the bush's tile** (D192): 0.20 of a tile from its border, which is 0.70-0.99 from the centre
-    // depending on which part of the border he is against.
+    // **Each circle touches the bush's tile - or queues at contact behind a friend who does** (D192, owner
+    // 2026-12-07: stop at contact, no seat means wait). A face holds so many bodies; the man the faces have no
+    // room for stands at body-contact behind the front row (measured: 0.62 tiles out) instead of stacking onto
+    // it. What fails the run is a man neither touching nor queueing: placed, drifted, or walked off.
     let tile = world.resource_tiles(bush)[0];
     let clear = ruage_sim::tiles::distance_to_tile as fn((Fixed, Fixed), (i64, i64), i64) -> i64;
     for (index, spot) in spots.iter().enumerate() {
         let clearance = clear(*spot, (i64::from(tile.0), i64::from(tile.1)), world.scale());
+        let queued = working.iter().any(|other| {
+            other != &working[index]
+                && world.position(*other).is_some_and(|at| {
+                    let (dx, dy) = (
+                        (at.0.raw() - spot.0.raw()).abs(),
+                        (at.1.raw() - spot.1.raw()).abs(),
+                    );
+                    let reach = world.reach_between(working[index], *other).raw();
+                    dx.max(dy) <= reach + world.scale() / 20
+                })
+        });
         assert!(
-            (world.scale() / 8..=world.scale() / 3).contains(&clearance),
-            "MEASURED man {index} {:.3} tiles from the bush's border; his circle is 0.20 and must touch it",
+            (world.scale() / 8..=world.scale() / 3).contains(&clearance) || queued,
+            "MEASURED man {index} {:.3} tiles from the bush's border and holding no queue: his circle is 0.20 and must touch it",
             clearance as f64 / world.scale() as f64
         );
     }

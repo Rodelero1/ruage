@@ -730,6 +730,15 @@ impl World {
                 }
             }
         }
+        // **No press is taken deeper** (owner 2026-12-07: stop at contact, the younger walks
+        // round, the older continues). A landing that overlaps a live body the mover is not
+        // ignoring is refused only when it presses *deeper* than where the step started - holding
+        // contact or sliding out stays a taken step, so parallel walkers keep walking and a man
+        // already inside walks out instead of freezing. The pause below still picks the older to
+        // continue (higher id stands) and the re-plan steers the younger round; where no room
+        // exists the re-plan keeps the old route and the past rule walks the winner through the
+        // paused loser (the corridor exception, D210).
+        let mut pressed = false;
         for other in self
             .entities
             .iter()
@@ -764,7 +773,11 @@ impl World {
                 continue;
             }
             // 3. A collider that has not moved since this route was planned is *past*: the route already accounts for it.
-            if self.is_past(id, other.id) {
+            // A body that is still walking is never past: its position at step time is not the one the route was
+            // planned round, so planning-time staleness cannot excuse walking into it (measured: two villagers
+            // meeting head-on ghosted to -6209 raw, and two woodcutters to one tree stacked to -1724, because a
+            // freshly re-planned stamp made every mover past on alternating ticks).
+            if !moving && self.is_past(id, other.id) {
                 continue;
             }
             // **A body that has stopped is not a ghost** (D281). D279 read its silence as an exemption - a paused man or one
@@ -804,6 +817,24 @@ impl World {
             {
                 pauses.push((other.id, id));
             }
+            // Refuse only the press *deeper* - and only *inside* contact: the box gap at the landing against
+            // the gap where the step started. Holding contact, sliding out, and stepping *onto* the face stay taken,
+            // so parallel walkers keep walking, a man already inside walks out instead of freezing, and a walk ends
+            // *at* contact instead of a step short of it - which is what lets a meeting touch, a queue form face to
+            // face, and the arrival seat fire for the man behind (owner 2026-12-07: stop *at* contact).
+            let here_gap = (other.position.0.raw() - here.0.raw())
+                .abs()
+                .max((other.position.1.raw() - here.1.raw()).abs());
+            let landing_gap = dx.abs().max(dy.abs());
+            if landing_gap < here_gap && landing_gap < reach {
+                pressed = true;
+            }
+        }
+        // A press refused is a stand, not a shorter step: the re-plan above steers the younger round
+        // and the pause lets the older continue. Gatherers have no re-plan goal, so they hold contact
+        // and retry (the 0024 wait shape); the arrival seat still disentangles men at the node itself.
+        if pressed {
+            return Some(StepDecision::WaitBlocked);
         }
         // A landing that *is* the walk's current goal and overlaps another live body is refused, even when the
         // target rule above did not fire: the step would finish the walk on top of him. Ground and objects win

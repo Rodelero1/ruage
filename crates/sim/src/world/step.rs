@@ -1456,6 +1456,10 @@ impl World {
                         work.builders.push((entity.id, site));
                         (Fixed::ZERO, Fixed::ZERO)
                     } else {
+                        // **Overlapping the edge from outside.** The tile test above says outside, but the builder's
+                        // own disc crosses the footprint - walking at the anchor from here presses him into the wall
+                        // the first stroke is about to raise, exactly the crossing D250 forbids.
+                        let crowded = room.is_some_and(|(_, apart)| apart < radius);
                         let delta = entity.speed.div_exact(tick_rate).map_err(|err| {
                             SimError::Displacement {
                                 id: entity.id,
@@ -1469,10 +1473,14 @@ impl World {
                             // half a tile apart, and two definitions of "the middle" is one too many (found by the
                             // adversarial review, D209).
                             self.footprint_centre(site).unwrap_or(target)
-                        } else if inside {
+                        } else if inside || crowded {
                             // **The shortest way out**, one tile past the nearest edge. A builder left standing on the
                             // site would never start it, and the route it walked is spent, so this has to be a place
                             // rather than a waypoint.
+                            // **Disc-overlapping counts as on it** (owner 2026-12-07 stop-at-contact fallout): the tile
+                            // rule says outside while the disc crosses the edge, and walking at the anchor from there
+                            // only presses deeper - measured, a builder orbiting his anchor 58 raw out for 2,400 ticks.
+                            // Stepping out first is what makes him a body clear of the wall the first stroke raises.
                             match rect {
                                 Some((ax, ay, wide, tall)) => {
                                     self.tile_centre(self.edge_out((ax, ay, wide, tall), here))

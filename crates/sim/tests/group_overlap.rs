@@ -282,40 +282,28 @@ fn a_mate_who_is_stopped_becomes_solid() {
     world.step().expect("the stop lands");
 
     let reach = world.reach_between(a, b).raw();
-    let mut meeting: Option<i64> = None;
-    let mut after = i64::MAX;
-    let mut longest_step = 0i64;
-    let mut was_at = world.position(a).expect("a has a position");
+    // **Restated 2026-12-07 to the owner's stop-at-contact rule: the walker holds off and rounds.**
+    // The old shape took one step into the resting body at the meeting and judged the round after it;
+    // a press-deeper refusal stops a step short of contact instead, so the meeting never happens - the
+    // round is the whole encounter. What this pins is the rule itself, every tick, plus the arrival that
+    // proves the round happened instead of a wedge.
+    let mut closest = i64::MAX;
     for _ in 0..400 {
         world.step().expect("step");
-        let gap = distance(&world, a, b);
-        if meeting.is_none() && gap < reach * reach {
-            meeting = Some(gap);
-        } else if meeting.is_some() {
-            after = after.min(gap);
-        }
-        let now = world.position(a).expect("a has a position");
-        let (sx, sy) = (now.0.raw() - was_at.0.raw(), now.1.raw() - was_at.1.raw());
-        longest_step = longest_step.max(sx * sx + sy * sy);
-        was_at = now;
+        closest = closest.min(distance(&world, a, b));
     }
-    let meeting = meeting
-        .expect("MEASURED the two never came within the reach: the fixture did not meet at all");
-    let overlap = reach - integer_sqrt(meeting);
     assert!(
-        overlap <= integer_sqrt(longest_step),
-        "MEASURED the meeting swallowed {} raw of the {} raw reach, more than the {} raw step he was already taking: \
-         he was not walking when the man stopped, he was driven into him",
-        overlap,
-        reach,
-        integer_sqrt(longest_step)
-    );
-    assert!(
-        integer_sqrt(after) >= reach / 4,
-        "MEASURED a stopped body was walked over: after the meeting he came {} raw from him, inside the {} raw reach, so \
-         the route does not go round the man - it goes through him",
-        integer_sqrt(after),
+        closest >= reach * reach,
+        "MEASURED the walker went inside the stopped mate: closest {} raw against the {} raw reach",
+        integer_sqrt(closest),
         reach
+    );
+    let (ax, ay) = tile_of(&world, a);
+    assert!(
+        (ax - i64::from(x + 6)).abs() <= 1 && (ay - i64::from(y)).abs() <= 1,
+        "the walker never got round the stopped mate: at {:?} for {:?} after 400 ticks",
+        (ax, ay),
+        (x + 6, y)
     );
 }
 

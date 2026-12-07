@@ -566,10 +566,13 @@ fn pause_releases_per_de() {
         })
         .expect("b walks west");
 
-    // The loser's first stand after contact, in ticks (mirrors the head_on
-    // pin: the contact tick is not a stand, the stand ends at first motion).
+    // The loser's first stand after engagement (mirrors the head_on pin: the contact tick is not a stand,
+    // the stand ends at first motion). The old gate waited for Euclidean touch, but a hold-off stop lands a step
+    // short and the pair sidesteps round at box contact, so contact never comes - engagement is the box gap, the
+    // rule's own ruler, inside two whole steps.
     let reach = world.reach_between(a, b).raw();
-    let mut touching = false;
+    let step = 800i64;
+    let mut engaged = false;
     let mut stand = 0u32;
     let mut first_stand = 0u32;
     let mut last = world.position(b).expect("b has a position");
@@ -584,10 +587,10 @@ fn pause_releases_per_de() {
             (pa.0.raw() - pb.0.raw()).abs(),
             (pa.1.raw() - pb.1.raw()).abs(),
         );
-        if dx < reach && dy < reach {
-            touching = true;
+        if dx.max(dy) - reach <= 2 * step {
+            engaged = true;
         }
-        if !touching {
+        if !engaged {
             last = now;
             continue;
         }
@@ -602,8 +605,8 @@ fn pause_releases_per_de() {
         last = now;
     }
     assert!(
-        touching,
-        "the pair never touched: no collision, no pause to pin"
+        engaged,
+        "the pair never engaged: no collision, no pause to pin"
     );
     let _ = scale;
     // Pinned: the live 0.25–1.50 s band is 5–30 ticks at 20 Hz (measured 19

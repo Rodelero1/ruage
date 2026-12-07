@@ -2157,8 +2157,18 @@ impl World {
             })
         };
         let to_raw = (to.0.raw(), to.1.raw());
+        // A job's goal is the work itself - the stand outside a footprint, the tile beside a node - and its own
+        // arm (the builder's standoff, the gatherer's arrival seat) answers a crowd round it. Shifting the goal
+        // onto a bystander's face moves the job: measured, a builder's stand two tiles north of his site slid a
+        // tile west behind a stepping-aside walker, and the walk chased it instead of rounding him (owner
+        // 2026-12-07: the younger walks *round* to the work, the work does not move to the younger).
+        let work_order = mover.is_some_and(|id| {
+            self.find(id).is_some_and(|entity| {
+                matches!(entity.task, Task::Gather { .. } | Task::Build { .. })
+            })
+        });
         let mut goal = to;
-        if inside(to_raw) {
+        if !work_order && inside(to_raw) {
             let direction = (to_raw.0 - from.0.raw(), to_raw.1 - from.1.raw());
             let mut best_point: Option<(Fixed, Fixed)> = None;
             let mut best_key: Option<(i128, i64, i64)> = None;
@@ -3400,7 +3410,10 @@ impl World {
                 (at.0.raw() - other.position.0.raw()).abs(),
                 (at.1.raw() - other.position.1.raw()).abs(),
             );
-            (dx < own + his && dy < own + his).then_some((other, his))
+            // Touching counts (U36, owner 2026-11-30): a man queued at contact with a friend holding a face
+            // is owed the next free spot along the node's side, not a wait behind him - which is what files a
+            // crowd round a node instead of stacking it (owner 2026-12-07).
+            (dx <= own + his && dy <= own + his).then_some((other, his))
         })?;
         let mine_working = self.find(mover).is_some_and(
             |entity| matches!(entity.task, crate::Task::Gather { progress, .. } if progress.raw() > 0),

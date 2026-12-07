@@ -205,6 +205,8 @@ fn ten_men_asked_for_one_bush_all_stand_against_it() {
         world.step().expect("a tick");
     }
     let mut working = 0;
+    let mut closest = i64::MAX;
+    let mut positions: Vec<(EntityId, (i64, i64))> = Vec::new();
     for id in &ids {
         let Some(entity) = world.entity(*id) else {
             continue;
@@ -213,15 +215,35 @@ fn ten_men_asked_for_one_bush_all_stand_against_it() {
             continue;
         }
         working += 1;
-        // **His circle is against the bush's tile** - the same 0.70 of a tile a lone woodcutter stands at (D192). A man working
-        // from further out is a man the engine placed instead of letting him press in.
+        positions.push((*id, (entity.position.0.raw(), entity.position.1.raw())));
+        // **His circle is against the bush's tile, unless he is queued behind a friend** (owner 2026-12-07:
+        // stop at contact, no seat means wait). The old shape pressed every man onto the tile - measured
+        // **0.000** apart - which is the stacking the owner reports. Now a man the crowd holds off the
+        // tile stands at body-contact behind it with his route still open (waiting, not placed): only a
+        // man with nowhere to walk to - route spent - and room unpressed is placed instead of pressing.
         let clearance = distance_to_tile(entity.position, tile, scale);
+        let waiting = !world.route_points(*id).is_empty();
         assert!(
-            clearance <= radius + scale / 8,
-            "MEASURED {id:?} works the bush from {:.3} tiles out: a worker has to be pressed against the tile",
+            clearance <= radius + scale / 8 || waiting,
+            "MEASURED {id:?} works the bush from {:.3} tiles out with no route left: a worker with no queue \
+             to stand in has to be pressed against the tile",
             clearance as f64 / scale as f64
         );
     }
+    // **And no two ever overlap, queueing or working** - the owner rule that replaces the 0.000 press.
+    for (n, (a, (ax, ay))) in positions.iter().enumerate() {
+        for (b, (bx, by)) in positions.iter().skip(n + 1) {
+            let dist = ((ax - bx) * (ax - bx) + (ay - by) * (ay - by)).isqrt();
+            let reach = world.reach_between(*a, *b).raw();
+            closest = closest.min(dist);
+            assert!(
+                dist >= reach,
+                "MEASURED {a:?} and {b:?} overlap at {dist} raw against their {reach} reach: the crowd sits \
+                 on itself instead of queueing at contact"
+            );
+        }
+    }
+    eprintln!("ten-men closest pair: {closest} raw");
     assert!(
         working >= 5,
         "MEASURED only {working} of ten men kept the bush as their node: the crowd was moved elsewhere instead of pressing"

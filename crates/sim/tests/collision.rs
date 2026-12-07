@@ -287,17 +287,13 @@ fn a_walker_never_ends_a_tick_inside_a_friend() {
     };
 
     let reach = world.reach_between(walker, stander).raw();
-    // **Restated 2026-11-14 to D210's outcome: one step of overlap at the meeting, nothing deeper after it.** The old
-    // assertion was `worst >= reach - 1` - the clamp D210 withdrew, on the binary's own evidence (its only
-    // radius-against-radius retraction has its result discarded at the movement site, `0x8a7fe7`). What the rules now
-    // promise is that the *deepest* point of an encounter is its first contact, and that contact is at most the step the
-    // walker was already taking: measured here, **222 raw** inside an 8000 raw reach, against an 800-raw step at tick 74 -
-    // after which he is round the man and away. A walker that goes *through* a friend keeps getting deeper, which this
-    // still catches.
-    let mut meeting: Option<i64> = None;
-    let mut deepest_after = i64::MAX;
-    let mut longest_step = 0i64;
-    let mut was_at = world.position(walker).expect("alive");
+    // **Restated 2026-12-07 to the owner's stop-at-contact rule: the walker never goes inside.**
+    // The older shapes allowed one step of overlap at the forced meeting and judged depth after it;
+    // a step that would press deeper is now refused a step short of contact, so that meeting never
+    // happens - the walker holds off and goes round. What this pins is the rule itself, every tick:
+    // Euclidean distance never drops under the pair's reach (the box floor implies it, since
+    // Euclidean >= the box max), and the walker still arrives (round, not through, not stuck).
+    let mut closest = i64::MAX;
     for _ in 0..600 {
         world.step().expect("step");
         let (a, b) = (
@@ -305,35 +301,15 @@ fn a_walker_never_ends_a_tick_inside_a_friend() {
             world.position(stander).expect("alive"),
         );
         let (dx, dy) = (a.0.raw() - b.0.raw(), a.1.raw() - b.1.raw());
-        let apart = (dx * dx + dy * dy).isqrt();
-        if meeting.is_none() && apart < reach {
-            meeting = Some(apart);
-        } else if meeting.is_some() {
-            deepest_after = deepest_after.min(apart);
-        }
-        let (sx, sy) = (a.0.raw() - was_at.0.raw(), a.1.raw() - was_at.1.raw());
-        longest_step = longest_step.max((sx * sx + sy * sy).isqrt());
-        was_at = a;
+        closest = closest.min((dx * dx + dy * dy).isqrt());
     }
-
-    let meeting =
-        meeting.expect("MEASURED the walker never came within the reach: the fixture did not meet");
     assert!(
-        reach - meeting <= longest_step,
-        "MEASURED the meeting swallowed {} raw of the {reach} reach, more than the {longest_step} raw step the walker was \
-         already taking at that moment: he was not walking past a friend, he was driven into one",
-        reach - meeting
+        closest >= reach,
+        "MEASURED the walker went inside its friend: closest {closest} raw against the {reach} raw reach"
     );
-    // **Restated 2026-11-19 (D289)**: the deepest point after contact is at most **one step** deeper than contact, not exactly
-    // the contact. With D271's ring gone the walker is sent to the same tile as his friend and presses into him before sliding
-    // round, which is what the original's players describe; a step is the only resolution a tick has, so a step is the whole
-    // allowance. Measured after the cut: **781 raw** deeper against an **800 raw** step.
+    let here = tile_of(&world, walker);
     assert!(
-        deepest_after + longest_step >= meeting,
-        "MEASURED the walker went {after} raw units deep after the meeting, against {met} at it - more than the {step} raw \
-         step apart, so friends passed through each other",
-        after = deepest_after,
-        met = meeting,
-        step = longest_step
+        (here.0 - 26).abs() <= 1 && (here.1 - 20).abs() <= 1,
+        "the walker never got round its friend: at {here:?} for (26, 20) after 600 ticks"
     );
 }

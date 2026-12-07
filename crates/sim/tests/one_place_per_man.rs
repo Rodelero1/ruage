@@ -124,38 +124,56 @@ fn two_gatherers_of_one_node_are_given_two_places() {
             node: tree,
         })
         .expect("the second gather order");
-    // **While both are working the node**, their closest approach is the measurement: a man on his way home is not a man
-    // standing on his friend.
+    // **While the first is taking, the second queues.** The old shape seated both men at the node at once
+    // ("two places") and measured their gap while co-taking; under the owner's stop-at-contact rule the second
+    // holds off the first at contact - he cannot take while the first works the only face he can reach, so the
+    // co-taking window the old gate counted never opens. What this pins is the queue: no overlap at any tick,
+    // and while the first takes, the second waits on the node (tasked, near) instead of stacking onto him.
     let reach = world.reach_between(first, second).raw();
+    let node_pos = world.position(tree).expect("the tree stands");
     let mut closest = i64::MAX;
-    let mut working = 0u32;
+    let mut first_working = 0u32;
+    let mut queued = 0u32;
     for _ in 0..900 {
-        world.step().expect("a tick");
-        // **Taking** from the node, not merely ordered at it: the order's task is `Gather` from the click, so a pair still
-        // walking in would be counted as working.
-        let gathering = |id: EntityId| {
-            world.entity(id).is_some_and(
-                |entity| matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0),
-            )
-        };
-        if !(gathering(first) && gathering(second)) {
-            continue;
-        }
-        working += 1;
+        world.step().expect("step");
         let (a, b) = (
             world.position(first).expect("the first"),
             world.position(second).expect("the second"),
         );
         let apart = ((a.0.raw() - b.0.raw()).pow(2) + (a.1.raw() - b.1.raw()).pow(2)).isqrt();
         closest = closest.min(apart);
+        // **Taking** from the node, not merely ordered at it: the order's task is `Gather` from the click, so a pair still
+        // walking in would be counted as working.
+        let taking = world.entity(first).is_some_and(
+            |entity| matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0),
+        );
+        if !taking {
+            continue;
+        }
+        first_working += 1;
+        let second_queued = world
+            .entity(second)
+            .is_some_and(|entity| matches!(entity.task, Task::Gather { node, .. } if node == tree));
+        let sb = world.position(second).expect("the second");
+        let near = (sb.0.raw() - node_pos.0.raw())
+            .abs()
+            .max((sb.1.raw() - node_pos.1.raw()).abs())
+            <= 2 * scale;
+        if second_queued && near {
+            queued += 1;
+        }
     }
     assert!(
-        working > 40,
-        "the fixture measured nothing: both men were at the node together for {working} tick(s)"
+        first_working > 0,
+        "the fixture measured nothing: the first man never took from the node"
+    );
+    assert!(
+        queued > 0,
+        "the second man never queued on the node while the first worked: he stacked, wandered, or went idle"
     );
     assert!(
         closest >= reach,
-        "MEASURED the two gatherers {closest} raw apart at their closest, against the {reach} their footprints need: a place \
-         another body holds is not a place to send a man"
+        "MEASURED the two gatherers {closest} raw apart at their closest, against the {reach} their footprints need: a queue \
+         stands at contact, never inside it"
     );
 }

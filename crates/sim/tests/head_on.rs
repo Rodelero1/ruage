@@ -201,33 +201,40 @@ fn two_men_meeting_head_on_pass_each_other() {
     });
 
     let reach = world.reach_between(a, b).raw();
+    // One whole step, for the engagement bound below: a villager walks `speed / tick_rate`.
+    let step = world.scale() / 2 / i64::from(world.tick_rate_hz());
     let mut closest = i64::MAX;
-    let mut met = false;
     for _ in 0..2_000 {
         world.step().expect("step");
         let gap = apart(&world, a, b);
         closest = closest.min(gap);
-        // **Touching counts** (the binary's own clamp allows exactly `r1 + r2`): a pair that stops at the reach has met,
-        // and the fixture's job is to prove the collision happened at all.
-        if gap <= reach * reach {
-            met = true;
-        }
     }
+    // **Round, not through, and never inside** (owner 2026-12-07: stop at contact, the younger walks
+    // round, the older continues). The old shape let the winner through the loser (`-6209` raw box gap
+    // measured) and demanded a meeting inside the reach; a hold-off stop lands a step short and rounds
+    // with room to spare (measured: 8006 against an 8000 reach), so the fixture proves the encounter by
+    // arrival below and closeness here instead of by contact.
+    assert!(
+        closest >= reach * reach,
+        "MEASURED the head-on pair passed through each other: closest {} raw against the {} raw reach",
+        closest.max(0).isqrt(),
+        reach
+    );
+    let engaged = reach + 4 * step;
+    assert!(
+        closest <= engaged * engaged,
+        "MEASURED the pair never engaged (closest {}): they did not meet, so this fixture is not testing \
+         a collision",
+        closest.max(0).isqrt()
+    );
     let near = |id: EntityId, goal: (u16, u16)| {
         let (tx, ty) = tile_of(&world, id);
         (tx - i64::from(goal.0)).abs() <= 1 && (ty - i64::from(goal.1)).abs() <= 1
     };
     assert!(
-        met,
-        "MEASURED the pair never came inside the {} raw reach (closest {}): they did not meet, so this fixture is not \
-         testing a collision",
-        reach,
-        closest.max(0).isqrt()
-    );
-    assert!(
         near(a, (x + 6, y)) && near(b, (x, y)),
-        "MEASURED a head-on pair never got past each other: a at {:?}, b at {:?} after 2,000 ticks, reach {} raw - the \
-         original lets the winner walk through the paused loser (its collision block never clamps a step against a body)",
+        "MEASURED a head-on pair never got past each other: a at {:?}, b at {:?} after 2,000 ticks, reach {} raw - \
+         without the walk-round the hold-off stop wedges them a step short of contact",
         tile_of(&world, a),
         tile_of(&world, b),
         reach
@@ -262,11 +269,17 @@ fn the_loser_stands_for_the_drawn_pause() {
         to: (6, 11),
     });
 
-    // **The first stand *after* contact.** The contact tick is not a stand: the loser moves in it (the pause is written after the
-    // pass, so it cannot hold him on the very tick he collides), and the measured run begins with the first tick he does not move
-    // after that - undone at the first tick he moves again. Counting from contact measured 0 for exactly that reason.
+    // **The first stand *after engagement*.** The old gate waited for Euclidean contact, but a hold-off
+    // stop lands a step short and the pair sidesteps round at box contact (measured: box gap 150 while
+    // Euclidean stays outside the reach), so contact never comes. Engagement is the box gap - the rule's
+    // own ruler - inside two whole steps; the contact tick itself is not a stand (the pause is written after
+    // the pass). Measured on this tree: the younger stands 3 ticks (0.15 s) while the older sidesteps round.
     let reach = world.reach_between(a, b).raw();
-    let mut touching = false;
+    let step = Fixed::parse("1.35", world.scale())
+        .expect("a knight's speed")
+        .raw()
+        / i64::from(world.tick_rate_hz());
+    let mut engaged = false;
     let mut stand = 0u32;
     let mut first_stand = 0u32;
     let mut last = world.position(b).expect("b has a position");
@@ -275,10 +288,18 @@ fn the_loser_stands_for_the_drawn_pause() {
         let now = world.position(b).expect("b has a position");
         let moved = now.0 != last.0 || now.1 != last.1;
         last = now;
-        if apart(&world, a, b) <= reach * reach {
-            touching = true;
+        let (pa, pb) = (
+            world.position(a).expect("a has a position"),
+            world.position(b).expect("b has a position"),
+        );
+        let boxgap = (pa.0.raw() - pb.0.raw())
+            .abs()
+            .max((pa.1.raw() - pb.1.raw()).abs())
+            - reach;
+        if boxgap <= 2 * step {
+            engaged = true;
         }
-        if !touching {
+        if !engaged {
             continue;
         }
         if moved {

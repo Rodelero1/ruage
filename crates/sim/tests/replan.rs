@@ -140,7 +140,12 @@ fn a_stopped_friend_is_only_walked_through_after_the_replan() {
     // never become past. So the bar is the pause window - at most 1.5 s, 60 ticks - of being inside a man who is not past.
     let reach = world.reach_between(walker, friend).raw();
     let repaths_before = world.repaths();
-    let mut contact: Option<i64> = None;
+    // **Restated 2026-12-07 to the owner's stop-at-contact rule: the walker holds off and rounds.**
+    // The old shape took one step into the rester at the meeting and judged the round after it; a
+    // press-deeper refusal stops a step short instead, so the meeting never happens - the round is the
+    // whole encounter. What this pins is the rule itself (never inside, even mid-round), the arrival
+    // that proves the round happened instead of a wedge, and the chain's own invariants below.
+    let mut closest = i64::MAX;
     let mut inside_not_past: u64 = 0;
     let mut got_past = false;
     for _ in 0..600 {
@@ -151,9 +156,7 @@ fn a_stopped_friend_is_only_walked_through_after_the_replan() {
         );
         let (dx, dy) = (a.0.raw() - b.0.raw(), a.1.raw() - b.1.raw());
         let apart = (dx * dx + dy * dy).isqrt();
-        if contact.is_none() && apart < reach {
-            contact = Some(apart);
-        }
+        closest = closest.min(apart);
         let past = world.is_past(walker, friend);
         if apart < reach && !past {
             inside_not_past += 1;
@@ -162,8 +165,18 @@ fn a_stopped_friend_is_only_walked_through_after_the_replan() {
             got_past = true;
         }
     }
-    let contact =
-        contact.expect("MEASURED the walker never came within the reach: the fixture did not meet");
+    assert!(
+        closest >= reach,
+        "MEASURED the walker went inside the stopped friend: closest {closest} raw against the {reach} raw reach"
+    );
+    let here = (
+        world.position(walker).expect("alive").0.raw() / world.scale(),
+        world.position(walker).expect("alive").1.raw() / world.scale(),
+    );
+    assert!(
+        (here.0 - 30).abs() <= 2 && (here.1 - row).abs() <= 2,
+        "the walker never got round the stopped friend: at {here:?} for (30, {row}) after 600 ticks"
+    );
     assert!(
         got_past,
         "the friend never became past after the walker's re-plan: a re-plan that keeps the old stamp leaves a stopped man \
@@ -171,8 +184,7 @@ fn a_stopped_friend_is_only_walked_through_after_the_replan() {
     );
     assert!(
         inside_not_past <= 60,
-        "the walker spent {inside_not_past} ticks inside a friend who was **not** past (contact was {contact} raw at the \
-         first touch): the game's chain answers that in one re-plan and a pause of at most 1.5 s, i.e. 60 ticks"
+        "the walker spent {inside_not_past} ticks inside a friend who was **not** past: the game's chain answers that in one re-plan and a pause of at most 1.5 s, i.e. 60 ticks"
     );
     let replans = world.repaths() - repaths_before;
     assert!(
