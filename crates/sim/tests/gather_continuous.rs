@@ -189,9 +189,11 @@ fn ten_men_ask_for_one_bush_and_seven_press_into_it() {
                 world.position(*b).expect("a position"),
             );
             let (dx, dy) = (pa.0.raw() - pb.0.raw(), pa.1.raw() - pb.1.raw());
+            // Deepest penetration, not closest centres: with mixed radii the worst overlap is
+            // `min(dist - reach)`, and a small pair at contact reads closer than a big pair apart.
             let dist = (dx * dx + dy * dy).isqrt();
             let reach = world.reach_between(*a, *b).raw();
-            if dist < closest {
+            if dist - reach < closest - closest_reach {
                 closest = dist;
                 closest_reach = reach;
             }

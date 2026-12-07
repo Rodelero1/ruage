@@ -182,6 +182,8 @@ fn a_stopped_friend_is_only_walked_through_after_the_replan() {
         "the friend never became past after the walker's re-plan: a re-plan that keeps the old stamp leaves a stopped man \
          non-past for ever, so the walker can only ever sink through him"
     );
+    // NOTE: the floor above subsumes `inside_not_past` - that counter is 0 while no tick ends inside,
+    // so it survives here as the diagnostic for a regression that breaks the floor, not as a second gate.
     assert!(
         inside_not_past <= 60,
         "the walker spent {inside_not_past} ticks inside a friend who was **not** past: the game's chain answers that in one re-plan and a pause of at most 1.5 s, i.e. 60 ticks"

@@ -153,7 +153,9 @@ fn villagers_on_one_bush_converge_on_it() {
     }
     // **They queue at contact, never onto one point** (owner 2026-12-07, superseding D290/D293). The old shape
     // pressed the crowd to **0.00** tiles - two men on one point - which is the stacking the owner reports.
-    // What this pins now is the floor: every pair keeps its own radii sum while converging on the bush.
+    // What this pins now is the floor (every pair keeps its own radii sum) *and* the convergence (every man
+    // ends at the bush - the floor alone passes vacuously for a crowd that never met).
+    let node_at = world.position(node).expect("the bush stands");
     assert!(
         worst >= worst_reach,
         "villagers {} and {} overlap at {} raw against their {} reach: the crowd sits on itself instead of \
@@ -163,6 +165,19 @@ fn villagers_on_one_bush_converge_on_it() {
         worst,
         worst_reach
     );
+    for id in &ids {
+        let at = world.position(*id).expect("a position");
+        let (dx, dy) = (
+            (at.0.raw() - node_at.0.raw()).abs(),
+            (at.1.raw() - node_at.1.raw()).abs(),
+        );
+        assert!(
+            dx.max(dy) <= 2 * scale,
+            "villager {} ended {:.2} tiles from the bush: the crowd never converged on it at all",
+            id.0,
+            dx.max(dy) as f64 / scale as f64
+        );
+    }
 }
 
 /// **Nobody gathers from a bush its body is not touching** - and the measure of "touching" is the **tile**, not its centre

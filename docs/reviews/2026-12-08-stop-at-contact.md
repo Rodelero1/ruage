@@ -43,7 +43,11 @@ plus no-overlap; corridor/open-field head-on pin engagement + stand band.
 - What this does NOT do (named): 0024 all-held wait/retarget in production (gather STALLED counting still keys
   on arrived-not-at-node only); `replan.rs` open-field dodge still uses the corridor scene (untouched).
 - OCR adversarial review: ran on the landed diff with the session-model override (gateway rejects kimi-k2.7-code;
-  per-run env only). Findings folded below (none / fixed / parked with measurement).
+  per-run env only). 6 findings, all test-hygiene, no production bugs, no files cut: (1) converge oracle vacuous
+  without liveness - FIXED (end-at-bush pin); (2) replan pause-window subsumed by the floor - ACCEPTED as
+  diagnostic with a note; (3) one_place queue bar single-tick - FIXED (sustained 40+ ticks); (4) continuous
+  closest-pair vs heterogeneous radii - FIXED (min dist-reach); (5) hardcoded 800 step - FIXED (derived);
+  (6) touching waiter exemption + eprintln noise - FIXED (contact-queue check, print removed).
 
 ## Ledger
 - Systematic-debug loop: 2 repros watched failing first; 5 stale-allowance restates (same ruled floor, names kept);

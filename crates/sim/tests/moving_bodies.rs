@@ -571,7 +571,10 @@ fn pause_releases_per_de() {
     // short and the pair sidesteps round at box contact, so contact never comes - engagement is the box gap, the
     // rule's own ruler, inside two whole steps.
     let reach = world.reach_between(a, b).raw();
-    let step = 800i64;
+    // One whole step, derived like the head_on pin: hard-coding the 0.8 speed over 20 Hz voids the
+    // engagement gate the day any of the three changes.
+    let step = Fixed::parse("0.8", world.scale()).expect("a speed").raw()
+        / i64::from(world.tick_rate_hz());
     let mut engaged = false;
     let mut stand = 0u32;
     let mut first_stand = 0u32;

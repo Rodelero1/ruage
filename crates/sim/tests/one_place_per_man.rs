@@ -164,12 +164,12 @@ fn two_gatherers_of_one_node_are_given_two_places() {
         }
     }
     assert!(
-        first_working > 0,
-        "the fixture measured nothing: the first man never took from the node"
+        first_working > 40,
+        "the fixture measured nothing: the first man took for {first_working} tick(s)"
     );
     assert!(
-        queued > 0,
-        "the second man never queued on the node while the first worked: he stacked, wandered, or went idle"
+        queued >= 40,
+        "the second man queued for {queued} of {first_working} taking ticks: a single tick of proximity is not a queue"
     );
     assert!(
         closest >= reach,
