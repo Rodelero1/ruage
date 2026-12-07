@@ -1,4 +1,6 @@
-# OPEN — 0018 amendment landing (owner: amend and sign), then 0024
+# OPEN — 0024 amendment landing (owner: yes), then fix slice test-first
+
+**Where this stands:** 0018 amended+signed (`1a5846e`, pushed, in sync). Now 0024 the same way: all-held flips jam → wait, with the gather refinement (no same-kind source in search distance → go there instead, else wait, keeps order and retries); rule uniform across every resource kind. Next: land the 0024 amendment edit + review note, commit, push.
 
 **Where this stands:** owner ordered 2026-12-07: amend and sign 0018. Amendment text: settled bodies keep the pair's radii sum as variables (two villagers 0.4, villager+cavalry larger; computed per pair, never a constant); stop at contact, younger around, older continues; corridor exception kept (through the paused one only when no room); no seat → wait (stand, keep order, retry). HD contact-settling verified (box-vs-box, touch collides); HD target-done pile-at-point noted and overridden by the wait ruling. Next: land the 0018 amendment edit + review note, commit, push; then work 0024 the same way.
 
