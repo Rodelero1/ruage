@@ -463,6 +463,24 @@ impl World {
         let Some(from) = self.position(id) else {
             return;
         };
+        // **Hammer A (2026-12-07): a target-less walk keeps its goal-seat in the avoid list even when stood
+        // inside it.** The solver exits a start-inside body to the nearest corner, and that exit is the
+        // ejection the overlap jam needs: without this the re-plan drops the seat, aims straight back at it,
+        // and every inward leg is refused, freezing the man inside contact for the match. Scoped to target-less
+        // walks whose seat is the route goal itself - unit-target walks, gathers and the rester chain never meet
+        // it, so their held behaviour is byte-for-byte what it was.
+        let keep_seat = matches!(
+            self.find(id).map(|entity| entity.task),
+            Some(Task::Move { target: None, .. })
+        ) && {
+            let seat = self.replan_goal(id);
+            seat.is_some_and(|goal| {
+                blockers.iter().any(|clear| {
+                    (goal.0.raw() - clear.at.0).abs() <= clear.half.0 + clear.reach
+                        && (goal.1.raw() - clear.at.1).abs() <= clear.half.1 + clear.reach
+                })
+            })
+        };
         // **A body already stood inside is not walked around** - only out of. The step that recorded it was taken
         // (the epilogue never writes a position), so the mover is *inside* the grown box: the solver's start-inside
         // exit would step him to the nearest corner, which for a symmetric pass-through is the one he came from -
@@ -474,6 +492,12 @@ impl World {
             .iter()
             .copied()
             .filter(|clear| {
+                if keep_seat
+                    && (goal.0.raw() - clear.at.0).abs() <= clear.half.0 + clear.reach
+                    && (goal.1.raw() - clear.at.1).abs() <= clear.half.1 + clear.reach
+                {
+                    return true;
+                }
                 let (fx, fy) = (from.0.raw(), from.1.raw());
                 let (gx, gy) = (clear.half.0 + clear.reach, clear.half.1 + clear.reach);
                 fx <= clear.at.0 - gx
@@ -580,6 +604,11 @@ impl World {
         // length the moment a friend touches the same spot would un-jam every crowd in the game - while a walk
         // that names a fellow body must stop at contact instead of stacking onto him.
         let unit_target = matches!(target, Some(thing) if thing != id && self.find(thing).is_some_and(|entity| entity.kind == EntityKind::Unit));
+        // **Hammer A (2026-12-07): a target-less walk still stops at contact** - with a body holding its own
+        // route goal. Mid-route the walk presses through and re-plans exactly as before (the rester chain, the
+        // corridor exception); only a landing that overlaps a goal-sitter is refused, so a crowd ordered onto one
+        // tile jams at contact instead of stacking on the point.
+        let target_less = matches!(entity.task, Task::Move { target: None, .. });
         let on_goal = unit_target && self.replan_goal(id).is_some_and(|goal| goal == landing);
         // A push has no route left, so nothing was planned around whoever stands ahead of it: every push
         // landing is scanned, while a routed walk only pays for the scan when the landing touches its target
@@ -601,7 +630,7 @@ impl World {
         // is recorded here; a refusal records its own crowd for the replan, so a mere touch does not buy a search
         // unless the walk names a body (then it joins the avoid list below).
         let mut crowded: Vec<EntityId> = Vec::new();
-        if touches_target || pushing || finishing {
+        if touches_target || pushing || finishing || target_less {
             for other in self.entities.iter().filter(|other| {
                 other.kind == EntityKind::Unit && other.id != id && Some(other.id) != target
             }) {
@@ -778,12 +807,65 @@ impl World {
         }
         // A landing that *is* the walk's current goal and overlaps another live body is refused, even when the
         // target rule above did not fire: the step would finish the walk on top of him. Ground and objects win
-        // ties (checked above); a crowd on the goal re-plans round it instead of stacking on it. Only for walks
-        // that name their target: a crowd ordered onto one tile with no target *should* press together (the
-        // overlap tests jam at half the standoff), and holding every one of them at arm's length never lets it.
-        if on_goal && !crowded.is_empty() && unit_target {
-            Self::record_crowd(self, &crowded, own, blockers);
-            return Some(StepDecision::WaitBlocked);
+        // ties (checked above); a crowd on the goal re-plans round it instead of stacking on it.
+        //
+        // **Hammer A (2026-12-07): the same refusal for a target-less walk ordered onto a tile.** The crowded
+        // scan above counts a goal-sitter even when the body loop walks past him (the route cannot account for a
+        // body standing on the goal itself), so the trigger is past-independent like the unit-target arrival it
+        // extends: only a seat-holder counts, measured by the pair's own reach (`reach_between`, never a
+        // constant), touching counts. A rester mid-lane is never on the walker's goal, so the mid-route
+        // walk-through, pause and re-plan chain - and the corridor stand-and-retry when no room - are untouched.
+        // The blocked bodies are recorded in the replan's shape (the other's half-extent grown by the mover), so
+        // the existing `replan_around_bodies` steers round them and the younger walks around; where the search
+        // finds no room the old route stays and the man stands and retries.
+        // The crowded bodies holding this walk's own route goal, by the pair's own reach (`reach_between`,
+        // never a constant), touching counts. Past-independent like the unit-target arrival above: the route
+        // cannot account for a body standing on the goal itself, and skipping him would walk the mover into
+        // his friend. Empty for every walk that is not a target-less `Move`.
+        let seat_holders: Vec<EntityId> = if target_less {
+            match self.replan_goal(id) {
+                Some(goal) => crowded
+                    .iter()
+                    .copied()
+                    .filter(|other| {
+                        let reach = self.reach_between(id, *other).raw();
+                        self.find(*other).is_some_and(|friend| {
+                            (friend.position.0.raw() - goal.0.raw()).abs() <= reach
+                                && (friend.position.1.raw() - goal.1.raw()).abs() <= reach
+                        })
+                    })
+                    .collect(),
+                None => Vec::new(),
+            }
+        } else {
+            Vec::new()
+        };
+        if (on_goal || !seat_holders.is_empty())
+            && !crowded.is_empty()
+            && (unit_target || target_less)
+        {
+            // **Ejection, not imprisonment (Hammer A):** a mover already inside a seat-holder's box walks OUT.
+            // Inward legs are still refused, so the man cannot press deeper; outward-or-tangential legs are
+            // taken, so an early walk-through that predates the seat cannot freeze him inside contact for the
+            // match - he leaves by the exit the seat-keeping re-plan drew, then holds at contact from outside.
+            // Seat-scoped only: every other walk answers exactly as before.
+            let exiting = target_less
+                && !seat_holders.is_empty()
+                && seat_holders.iter().all(|other| {
+                    let (sx, sy) = self.find(*other).map_or((0, 0), |friend| {
+                        (friend.position.0.raw(), friend.position.1.raw())
+                    });
+                    let landing_far = i128::from(landing.0.raw() - sx)
+                        * i128::from(landing.0.raw() - sx)
+                        + i128::from(landing.1.raw() - sy) * i128::from(landing.1.raw() - sy);
+                    let here_far = i128::from(here.0.raw() - sx) * i128::from(here.0.raw() - sx)
+                        + i128::from(here.1.raw() - sy) * i128::from(here.1.raw() - sy);
+                    landing_far >= here_far
+                });
+            if !exiting {
+                Self::record_crowd(self, &crowded, own, blockers);
+                return Some(StepDecision::WaitBlocked);
+            }
         }
         // A push that would step onto another body is refused for the same reason, when the walk names its
         // target: with no route left the walk is heading straight at its order's goal, and pressing through a
