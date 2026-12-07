@@ -1,4 +1,6 @@
-# OPEN — priced hammers owed, then owner picks, then fix slice (0018 + 0024 amendments)
+# OPEN — 0018 amendment landing (owner: amend and sign), then 0024
+
+**Where this stands:** owner ordered 2026-12-07: amend and sign 0018. Amendment text: settled bodies keep the pair's radii sum as variables (two villagers 0.4, villager+cavalry larger; computed per pair, never a constant); stop at contact, younger around, older continues; corridor exception kept (through the paused one only when no room); no seat → wait (stand, keep order, retry). HD contact-settling verified (box-vs-box, touch collides); HD target-done pile-at-point noted and overridden by the wait ruling. Next: land the 0018 amendment edit + review note, commit, push; then work 0024 the same way.
 
 **Where this stands:** specs encode the ruled floor (both red at exactly -8000 raw, deterministic; 0023 stale 0.172 corrected in place). Rule complete: stop at contact, younger around, older continues; corridor exception kept; settled pairs keep r1+r2 (variables); no seat → wait, gather retargets in-radius else waits. 0018 (no-floor clause) + 0024 (all-held clause) queued for amendment. Next: price hammers A/B/C with numbers.
 
