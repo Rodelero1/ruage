@@ -77,10 +77,11 @@ fn a_stander(world: &mut World, id: u32, at: (i64, i64)) -> EntityId {
     EntityId(id)
 }
 
-/// **Two bodies that overlap are still two bodies.** Spawning them on top of each other is not the way this engine reaches that state -
+/// **Two bodies at contact are still two bodies.** Spawning them on top of each other is not the way this engine reaches that state -
 /// `Command::Spawn`'s placement separates them (measured: a spawn at `410400` landed at `419600`), so the overlap has to be *walked into*,
-/// as the game does it: both are sent to the same point (D289's rule - every man goes to the tile he was ordered to), where they press
-/// together, and only then is one of them given a new walk. Its plan must bend round the other, not straight through him.
+/// as the game does it: both are sent to the same point (D289's rule - every man goes to the tile he was ordered to), where they jam
+/// at contact (2026-12-07 ruling, 0018 amendment: settled pairs keep their own radii sum, contact not press), and only then is one
+/// of them given a new walk. Its plan must bend round the other, not straight through him.
 #[test]
 fn a_body_the_mover_overlaps_is_still_planned_round() {
     let scale = 20_000i64;
@@ -89,7 +90,7 @@ fn a_body_the_mover_overlaps_is_still_planned_round() {
     let walker = a_stander(&mut world, 1_001, at(20, 20));
     let friend = a_stander(&mut world, 1_002, at(21, 20));
 
-    // One point for both, which is how a crowd ends up pressed (D289).
+    // One point for both, which is how a crowd ends up jammed at contact (2026-12-07 ruling, 0018 amendment).
     let meeting = (Fixed::from_raw(at(22, 20).0), Fixed::from_raw(at(22, 20).1));
     for unit in [walker, friend] {
         world
@@ -107,10 +108,21 @@ fn a_body_the_mover_overlaps_is_still_planned_round() {
         world.entity(walker).expect("the walker").position,
         world.entity(friend).expect("the friend").position,
     );
+    // **Contact, not press, is the setup** (2026-12-07 ruling, 0018 amendment): the pair jams at its own
+    // radii sum, measured as the box the engine itself collides on (max axis, touching counts) - with one whole
+    // step of headroom, because a refused landing keeps the pre-step position, which rests within one whole step
+    // of an overlapping landing. The step is derived from values the fixture already owns (the spawn speed over
+    // the world tick rate), not a constant; the reach is the pair's own via `reach_between`.
+    let reach = world.reach_between(walker, friend).raw();
+    let step = Fixed::parse("0.8", scale)
+        .expect("a speed")
+        .div_exact(i64::from(world.tick_rate_hz()))
+        .expect("a whole step")
+        .raw();
     let gap = ((a.0.raw() - b.0.raw()).abs()).max((a.1.raw() - b.1.raw()).abs());
     assert!(
-        gap < 2_000,
-        "the pair did not press together ({gap} raw apart), so the fixture measures nothing"
+        gap <= reach + step,
+        "the pair did not jam at contact ({gap} raw apart against a {reach} reach plus one {step} step), so the fixture measures nothing"
     );
 
     // Now send the walker past the friend's body and read what the plan did with him.
