@@ -135,7 +135,6 @@ fn eight_villagers_ordered_to_one_tile_never_walk_through_each_other() {
             .expect("a walk order");
     }
 
-    const STANDOFF: f64 = 0.4;
     // **A crowd passes through itself; it does not occupy one point** (D279). The original drops the retraction its radius
     // test computes (`0x8a7fe7`, D210) and pauses the loser instead, so a winner walks *through* a standing body - the
     // owner's own words for the game are *"units give up their formation and therefore block each other"*, i.e. while they
@@ -155,15 +154,29 @@ fn eight_villagers_ordered_to_one_tile_never_walk_through_each_other() {
     }
     // **And once the crowd has settled, nothing is inside anything** - a meeting that never separated would satisfy the rule
     // above while being exactly the pile the owner saw.
-    // **And once the crowd has settled it has not merged into a point** (D289, the owner: *"let the crowds jam"*). Every man
-    // in this crowd was sent to the same tile, and the original's players describe exactly that - men standing pressed on one
-    // spot - so the standoff is no longer asked for. What is still forbidden is a *stack*: two centres a quarter of a standoff
-    // apart or more. Measured after the cut, this crowd settles at **0.172 tiles** against a **0.400** standoff.
+    // **Correction 2026-12-07: the 0.172 below is stale.** Re-measured on this tree, this same-tick crowd
+    // settles with every Idle pair under 0.400 and the minimum at 0.000 — it stacks, exactly like the
+    // staggered scene. The owner's rule 2026-12-07 replaces the quarter-standoff floor: settled bodies keep
+    // their own pair's radii sum as variables (two villagers 0.4, villager+cavalry larger), computed per
+    // pair, never as a constant. So this test now asserts the floor per pair — and is red until the fix.
+    // (The corridor exception stands: through-the-paused-one only when there is no room, D210.)
+    let scale = world.scale();
+    let mut worst = i64::MAX;
+    for (nth, a) in ids.iter().enumerate() {
+        for b in ids.iter().skip(nth + 1) {
+            if let (Some(pa), Some(pb)) = (world.position(*a), world.position(*b)) {
+                let (dx, dy) = (pa.0.raw() - pb.0.raw(), pa.1.raw() - pb.1.raw());
+                let dist = (dx * dx + dy * dy).isqrt();
+                let reach = world.reach_between(*a, *b).raw();
+                worst = worst.min(dist - reach);
+            }
+        }
+    }
     let settled = closest_pair(&world, &ids);
     assert!(
-        settled < STANDOFF,
-        "after 400 ticks the crowd has merged: {settled:.3} tiles apart against the {STANDOFF:.3} standoff (a quarter of \
-         which is the floor), deepest passing {deepest:.3}"
+        worst >= 0,
+        "MEASURED the settled crowd keeps no radii sum: closest pair sits {worst} raw under its own pair's \
+         radii sum (settled {settled:.3} tiles, deepest passing {deepest:.3})"
     );
 }
 
@@ -434,13 +447,13 @@ fn a_passer_by_does_not_move_the_seated_gatherers() {
 
 /// **A staggered crowd settles into a jam, never a stack** (stack floor for the D289 jam rule).
 ///
-/// The eight-to-one-tile crowd is ruled to jam below the 0.400 standoff (D289: the owner said
-/// *"let the crowds jam"*). What the reports still claim is a *stack* - bodies pressed onto one
-/// point. This is the same scene as `eight_villagers_ordered_to_one_tile` but with the orders
-/// staggered one tick apart, so no two routes share a creation tick and the group stamp cannot
-/// hide a same-tick artefact (villagers are never mates, `step.rs`, but the stagger removes the
-/// question). The bar is the floor, not the standoff: settled closest-pair at or above a quarter
-/// of the standoff (0.100 tiles) is the ruled jam; below it is two centres on one spot.
+/// The eight-to-one-tile crowd was ruled to jam below the 0.400 standoff (D289: the owner said
+/// *"let the crowds jam"*), but the owner's rule 2026-12-07 replaces that floor: settled bodies keep
+/// their own pair's radii sum as variables (two villagers 0.4), never a constant. This is the same scene
+/// as `eight_villagers_ordered_to_one_tile` but with the orders staggered one tick apart, so no two routes
+/// share a creation tick and the group stamp cannot hide a same-tick artefact (villagers are never mates,
+/// `step.rs`, but the stagger removes the question). The bar is the per-pair radii sum: every pair at or
+/// above its own reach is the ruled settle; under it is two centres on one spot.
 #[test]
 fn eight_villagers_staggered_to_one_tile_keep_a_stack_floor() {
     let Some(pack) = pack() else { return };
@@ -465,12 +478,22 @@ fn eight_villagers_staggered_to_one_tile_keep_a_stack_floor() {
     for _ in 0..400 {
         world.step().expect("a tick");
     }
-    // Measured 2026-12-06: same-tick crowd settles at 0.172 (jam, above the floor); staggered settles
-    // at 0.000 - villagers 9705+9706 both Idle on (34,34)'s centre (690000, 690000). Same scene, same
-    // goal, different creation ticks: the goal press has no floor when arrivals come one by one.
-    let settled = closest_pair(&world, &ids);
+    // Corrected 2026-12-07: re-measured, BOTH scenes settle at 0.000 with every Idle pair under
+    // contact (the 0.172 above is stale, from before the wedge changes). The owner's rule uses variables,
+    // not the quarter-standoff constant: every pair keeps its own radii sum. Red until the fix.
+    let scale = world.scale();
+    let mut worst = i64::MAX;
+    for (nth, a) in ids.iter().enumerate() {
+        for b in ids.iter().skip(nth + 1) {
+            if let (Some(pa), Some(pb)) = (world.position(*a), world.position(*b)) {
+                let (dx, dy) = (pa.0.raw() - pb.0.raw(), pa.1.raw() - pb.1.raw());
+                let dist = (dx * dx + dy * dy).isqrt();
+                worst = worst.min(dist - world.reach_between(*a, *b).raw());
+            }
+        }
+    }
     assert!(
-        settled >= 0.100,
-        "MEASURED the staggered crowd stacked: settled closest-pair {settled:.3} tiles, floor is 0.100 (quarter of the 0.400 standoff)"
+        worst >= 0,
+        "MEASURED the staggered crowd stacked: closest pair sits {worst} raw under its own pair's radii sum"
     );
 }
