@@ -1,6 +1,6 @@
-# OPEN — stop-at-contact for walking and gathering (owner: proceed on the report)
+# CLOSED — stop-at-contact for walking and gathering (owner: report fixed, pushed)
 
-**Where this stands:** landed, unpushed (review note `docs/reviews/2026-12-08-stop-at-contact.md`, OCR adversarial runs on the landed diff next). Production: movers never past + press-inside refusal with contact landing (`motion.rs`); goal-shift scoped to walks (`lib.rs`); seat trigger counts touch (`lib.rs`); builder steps out of disc-overlap (`step.rs`). Both repros (walk -6209, gather -1724) green at +0/+1 raw; ten-men closest 8016; 0.95 face exact; build 12/12; overlap bin 16.87 s vs 37.27 s baseline. Full suite: 213 green, only the 6 triaged pre-existing reds (`replan.rs` fixed as a bonus). Six stale touch/press fixtures restated to the floor; queue-shape pins for ten-men/one-place/converge. clippy `--all-targets -D warnings` + fmt clean. Standing: 0024 all-held wait/retarget in production (arrived-only STALLED counting; queued-but-routed men never count). Next: OCR findings, then commit, then push.
+**Where this stands:** green and pushed (`b2e53b7` production+restates, `9b2bbdd` OCR round; in sync with origin). Both repros off -6209/-1724 red to +0/+1 raw contact; ten-men closest 8016; 0.95 face exact; build 12/12; overlap bin 16.87 s vs 37.27 s baseline. Full suite 213 green with only the 6 triaged pre-existing reds (`replan.rs` fixed as a bonus). OCR adversarial (session-model override): 6 test-hygiene findings, all closed. Standing: 0024 all-held wait/retarget in production; owner call on the next tranche.
 
 # CLOSED — Hammer A landed test-first (owner: proceed, sub-agent loop, OCR adversarial review)
 
