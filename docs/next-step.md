@@ -1,3 +1,9 @@
+# OPEN — 0018 amendment needs settled-vs-transient verdict, then priced mechanisms
+
+**Where this stands:** sources landed 2026-12-07 (`docs/prior-art.md` entry + review note, pushed below). R1 contact-settling VERIFIED for HD/classic (box-vs-box, touch collides; DE fine resolution unread); variables confirmed in-tree (0.2/0.25 → pairs 0.4/0.45). R2 gather shape VERIFIED (manual + retarget + bounds; constants unread). Move fallback INCONCLUSIVE and kept open — and note the tension found: HD's target-done arm permits the pile at the ordered point, which cuts against a strict contact floor. Still owed: owner confirmation of the settled-vs-transient reading, then priced mechanisms, verdict, fix slice as 0018 amendment.
+
+**Where this stands:** owner ruled 2026-12-07 — (1) floor is the pair's own radii sum as variables (two villagers 0.4, villager+cavalry larger), no constants; (2) gather goes to the same source within search distance or waits; "verify from sources first" ordered for both plus the all-overlapped fallback (pile or wait). Background research dispatched (game installs read-only → adjacent OSS/published → /tmp note, then merge into `docs/prior-art.md` dated). Still owed after sources land: settled-vs-transient confirmation (0.172 same-tick jam + ruled D210 walk-through vs 0.4 floor), priced mechanisms, owner verdict, then the fix slice test-first as a 0018 amendment (red staggered spec turns green).
+
 # CLOSED — 0023 amendment signed (fix homed to 0018 amendment, verdict 2026-12-06)
 
 **Where this stands:** owner signed the 0023 amendment and ruled the fix amends 0018 (the no-press-floor clause lives there; no new ADR), not a new record. Next: game evidence for sequential presses + priced mechanisms, then the fix slice test-first against the red staggered spec, landing as a 0018 amendment.

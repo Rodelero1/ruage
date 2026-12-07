@@ -1,5 +1,13 @@
 # Prior-art watch
 
+## 2026-12-07 — arrival press rules: contact settling verified (HD), gather shape verified, move fallback open
+
+Question from the 0018-amendment queue (sequential arrivals onto an occupied goal). Owner states: (R1) settlers keep the pair's own radii sum as variables; (R2) gatherers take the same source in search distance or wait. Verified rung by rung, read-only — installs `/app/AoE2DE/`, `/app/Age2HD/` present, never written; the `/app/ruage/...` binary paths in the ADRs are read-box paths, absent here. Full note with access dates: `/tmp/press-floor-sources.md` (scratch, not committed).
+
+- **R1 VERIFY (HD/classic).** The box-vs-box read subtracts both radii per axis and touch collides (`FUN_00840830`, `compute_distance_sq`; `movement-in-the-binary.md` 2026-11-17): settling is at contact, distance-to-box, zero at range zero. DE fine resolution (touching-tile inclusion) stays UNREAD. Variables confirmed in-tree: villager 0.2, knight/cavalry 0.25 (`units.toml` ids 83/38/329) → pairs 0.4/0.45. Adjacent: openaok settles softer (0.75× keep-apart — a named deliberate difference, not confirmation); genie's pause walk and openage (no unit-unit layer) don't contradict.
+- **R2 VERIFY shape.** Manual p.65 (same type nearby else idle) + no-taken-list read + same-kind re-target reports + LOS+5/30-test bounds + openaok `NextResource` mirror. Radius constant, kind test, tie-break all UNREAD — shape only, no constants claimed.
+- **Fallback (every spot held) INCONCLUSIVE, kept open.** HD's target-done arm permits the pile at the ordered point while non-target overlaps answer pause/repath; DE gather all-held jams (0024); openaok waits a body's width out. No forced squeeze-in or forced hold found for move orders. Next reads that would close it: HD `+0x1a/+0x1b` writer, DE `0x141077870` dataflow, or a recording of N villagers to one spot (none exists).
+
 Awareness of open-source AoE2 engines and tooling, on an adaptive schedule, without burning tokens
 on projects that have not moved.
 
