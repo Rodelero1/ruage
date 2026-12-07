@@ -848,19 +848,20 @@ impl World {
             // Inward legs are still refused, so the man cannot press deeper; outward-or-tangential legs are
             // taken, so an early walk-through that predates the seat cannot freeze him inside contact for the
             // match - he leaves by the exit the seat-keeping re-plan drew, then holds at contact from outside.
-            // Seat-scoped only: every other walk answers exactly as before.
+            // Exiting is measured by the same box gap as the refusal (max axis, `>=` keeps tangential exiting):
+            // a Euclidean compare can grow while the box gap shrinks. Seat-scoped only: every other walk answers
+            // exactly as before.
             let exiting = target_less
                 && !seat_holders.is_empty()
                 && seat_holders.iter().all(|other| {
                     let (sx, sy) = self.find(*other).map_or((0, 0), |friend| {
                         (friend.position.0.raw(), friend.position.1.raw())
                     });
-                    let landing_far = i128::from(landing.0.raw() - sx)
-                        * i128::from(landing.0.raw() - sx)
-                        + i128::from(landing.1.raw() - sy) * i128::from(landing.1.raw() - sy);
-                    let here_far = i128::from(here.0.raw() - sx) * i128::from(here.0.raw() - sx)
-                        + i128::from(here.1.raw() - sy) * i128::from(here.1.raw() - sy);
-                    landing_far >= here_far
+                    let here_gap = (here.0.raw() - sx).abs().max((here.1.raw() - sy).abs());
+                    let landing_gap = (landing.0.raw() - sx)
+                        .abs()
+                        .max((landing.1.raw() - sy).abs());
+                    landing_gap >= here_gap
                 });
             if !exiting {
                 Self::record_crowd(self, &crowded, own, blockers);
