@@ -1,5 +1,14 @@
 # Prior-art watch
 
+## 2026-12-08 — mover meets stander: walk round + pause, never push, corridor stands
+
+Question: moving villager meets standing villager — walk around, wait, touch/squeeze, or walk through? Corridor with no room? Order: DE first, HD second, OSS + published last. Full note: `/tmp/opencode-villager-collision-research.md` (scratch, not committed).
+
+- **DE.** Genie `movement/walk.rs:89-92`: hit answers pause-the-met-unit (ally 0.1 s / other 0.5 s, U33 landed) or drop walked level so parent re-plans; only field ever written into a met body is the pause timer. `move_aside` fires only for a foundation placed over a unit, not villager convergence. Klinger talk slide 9: "stop and repath around, no pushing". Patch lineage: "Collide & Correct" displacement switched off 2023; villagers stopped stacking in same activity only in 2025 (update-153015). DE all-held/corridor fallback stays UNREAD.
+- **HD (binary, read-only).** Stander with zero velocity inserted per-search as obstacle (`FUN_007f9d80`); box-vs-box touch counts (`FUN_00840830`); loser (higher id) told to pause (`TOLD TO PAUSE`, HD draw 0.25–1.5 s at `0x8a8107`, retired by U33 for DE band); no push/slide/clamp — radius-retraction result discarded (`0x8a7fe7`), setter clamps map border only. "Through" only via past rule (`createdAt >= lastMoveTime`) after a fresh-stamp re-plan (D320). Tie-break is handle `+0x8`, not arrival. Villager 0.2+0.2 = 0.4 tile fits side-by-side; knight 0.25+0.25 = full tile cannot.
+- **OSS (facts only).** openaok: hard standing boxes + `kPastStanding = 40` soft penalty + `KeptApart` 3/4-radii + ≤4 replans; quote "nobody standing is pushed, a walker bends its own step". openage: no unit-unit layer; RE docs + wiki agree villagers never join formations. Genie DE shape matches HD (standers are mesh while standing, removed when moving).
+- **Published.** Wiki Unit formation: villagers/fishing ships form none. Manual p.65: same-type-nearby else idle. FE forum: groups overlap only inside formation; stop/click/attack-move drops it. Verdict: **room → re-route round + bounded pause at contact; no-room corridor → stand/pause/re-plan loop (D131 never-overlaps); never push, never ghost.** Inconclusive kept open: HD route `+0x1a/+0x1b` writer, classifier `+0xF4`/`+0x16`, formation factor `+0x6c`, DE touching-tile inclusion.
+
 ## 2026-12-07 — arrival press rules: contact settling verified (HD), gather shape verified, move fallback open
 
 Question from the 0018-amendment queue (sequential arrivals onto an occupied goal). Owner states: (R1) settlers keep the pair's own radii sum as variables; (R2) gatherers take the same source in search distance or wait. Verified rung by rung, read-only — installs `/app/AoE2DE/`, `/app/Age2HD/` present, never written; the `/app/ruage/...` binary paths in the ADRs are read-box paths, absent here. Full note with access dates: `/tmp/press-floor-sources.md` (scratch, not committed).

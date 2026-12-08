@@ -43,9 +43,9 @@
 
 **Where this stands:** owner signed the amendment and ruled the fix lives in the crowd-separation row, not 0023. Status flipped to Signed, decision sentence closed on the home, checklist boxes checked, index/live regen no-op, pushed. Next: the fix slice itself, test-first against the red staggered spec (`overlap.rs::eight_villagers_staggered_to_one_tile_keep_a_stack_floor`), landing in a crowd-separation row.
 
-# OPEN — 0023 amendment drafted (sequential-arrival goal press), owner verdict owed
+# CLOSED — 0023 amendment signed 2026-12-06 (stale OPEN closed 2026-12-08)
 
-**Where this stands:** amendment drafted 2026-12-06, not signed. Records the measured split — same-tick crowd jams at 0.172 (ruled jam, green), staggered crowd stacks at 0.000 (open defect, red spec) — with the mechanism verified against the tree (arrival seat has one caller, the gather arm; the step's on-goal refusal answers only walks naming a body). No production lines changed; GLOSSARY gains Jam/Stack. Next: owner verdict (sign / amend / rework), then the fix slice test-first.
+**Where this stands:** amendment signed 2026-12-06 — goal-press description accepted, fix homed to the crowd-separation row, not here. The 0.172 same-tick jam cited at drafting is stale (corrected 2026-12-07: both orderings settle 0.000); the live floor work lives in the stop-at-contact tranche, both overlap specs green since. This row only closed the stale compact line above; no production lines, no rule change.
 
 # OPEN — villager repro fixtures landed (1 RED spec, 1 green pin), ADR verdict owed
 
