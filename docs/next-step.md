@@ -1,12 +1,12 @@
-# OPEN — single walk, formation only (ADR 0026 draft, RED cut)
+# OPEN — single walk, formation only (ADR 0026 draft; unification tried + reverted, U38 verdict owed)
 
-**Prior implementation (what the change removes):** D52's work-goal exemption scattered in `crates/sim/src/world/motion.rs` (crowded-scan gating `:633`, avoid-list only for unit-target `:660`, plain-walk anti-penetration arm `:858-889`, seat-holders only for target-less `:907`), `crates/sim/src/lib.rs` goal-shift skip for Gather/Build `:2165-2169`, arrival seats as placement `world/step.rs:46-55`.
+**Prior implementation (what the change removes):** D52's work-goal exemption scattered in `crates/sim/src/world/motion.rs` (crowded-scan gating `:633`, avoid-list only for unit-target `:660`, plain-walk anti-penetration arm `:839-889`, seat-holders only for target-less `:907`), `crates/sim/src/lib.rs` goal-shift skip for Gather/Build `:2165-2169`, arrival seats as placement `world/step.rs:46-55`.
 
-**Tests pinning it:** `crates/sim/tests/work_walk.rs::a_gatherer_is_never_inside_a_standing_friendly_body` (open-lane gather pin — green before and after: plan+step already route round in the open; the live walk-through lives in crowd/no-room + mates + seats, which the unification slice hunts next).
+**Tests pinning it:** `crates/sim/tests/work_walk.rs` — 2 green pins (open-lane gather, stale-route gather; plan+step already route round in the open) + 1 ignored RED (`a_corridor_gatherer_is_never_inside_the_stander_in_it`: no-room corridor, watched failing 2026-12-09 dead centre at tick 204, past ghost after no-room replan + spent-route push; turns back on with the verdict).
 
-**Measures today:** work_walk 1 passed (stander placed after the route exists, 1500 ticks, never strictly inside); evasion 8 + overlap 4 still green (unrun this slice — full suite owed before the unification lands).
+**Measures today:** production back at d4a381c scope (attempt recorded in the arm's own comment); work_walk 2 passed + 1 ignored; corridor RED watched GREEN under the unified arm before revert; revert verified green on gather_motion, dropoff, no_pushing, gather (23), research (20), collision, evasion, footprint, head_on, replan, moving_bodies. Pre-existing reds (fail-fast-masked, both before and after): east-house click, crowd_stands_round, contact_needs_one_collision, crowd_ordered_spread, Town-Watch ×2. Side effect of the attempt, kept: `higher_id_pauses` pause test fixed by the unified scan (fails on main, passes under it) - re-verify when the arm re-lands.
 
-**Next:** hunt the true RED in the crowd shape (no-room replan-keeps-route + fresh-stamp past walk-through at a busy node, or moving-mate overlap on a group gather order), then delete the exemptions test-first; sign 0026; bank rows D52/D52a deleted on sign per manifest rule.
+**Next:** owner verdict on U38 (recommendation: land the ruled 0024 wait/retarget production slice first, then re-land the arm behind it - option A in ADR 0026's status). On sign: delete D52/D52a bank rows, MANIFEST maps to 0026; un-ignore the corridor pin test-first.
 
 # OPEN — fix Spec gaps on stop-at-contact (review b277e94..0713f31 open, handover)
 

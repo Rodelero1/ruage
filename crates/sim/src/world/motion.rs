@@ -855,6 +855,17 @@ impl World {
         // inside), the pause still drawn on the touching ticks. Standing until a
         // bend exists would be the lane deadlock D320's note measured; pressing
         // after one stand would re-open the spiral, so the arm holds every time.
+        //
+        // **ADR 0026 note (2026-12-09): unifying this arm to every task was tried
+        // and reverted.** The past-independent, push-covering scan held the
+        // corridor work-walk grind (watched RED to GREEN: dead centre at tick
+        // 204), but stranded every work arrival that converges through a
+        // squeeze: three gatherers worked 4 of 1200 ticks, a carrier sat in
+        // Return for 2400 ticks, the press-in man lost his node, plus routing
+        // and rally cascades. The liveness half - the ruled 0024 wait/retarget
+        // production slice - is what lets a stood walk stay live; without it
+        // the arm deadlocks work. The grind is pinned in `work_walk.rs`
+        // (ignored, verdict owed) until that slice lands.
         let plain_walk = matches!(
             self.find(id).map(|entity| &entity.task),
             Some(Task::Move { target: None, .. })

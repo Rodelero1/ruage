@@ -22,8 +22,20 @@ Gatherers leaving a crowded doorstep, two villagers to one tree, a builder to a 
 
 ## Sign-off checklist
 
-- [ ] RED work-walk fixture watched failing (gather through a stander goes strictly inside)
-- [ ] Unification lands test-first, full suite green, pre-existing reds named
+- [x] RED work-walk fixture watched failing (corridor gatherer dead centre at tick 204, past ghost after no-room replan + spent-route push; open-lane and stale-route gather pins hold green throughout)
+- [ ] Unification lands test-first, full suite green, pre-existing reds named — BLOCKED, see status below
 - [ ] `cargo clippy --offline --all-targets -- -D warnings` clean, `cargo fmt --check` clean, review gate passes, review note with Performance + Stability
-- [ ] Owner verdict: sign / amend / rework
+- [ ] Owner verdict: sign / amend / rework (U38, options priced below)
 - [ ] On sign: D52/D52a bank rows deleted per manifest rule; MANIFEST maps D52, D52a to 0026
+
+## Status 2026-12-09: tried, measured, reverted - verdict owed (U38)
+
+The unification was built three ways against the corridor RED, each watched GREEN on the RED, and each reverted for stranding work:
+
+1. Plain-walk arm extended to every task, past bodies included in the scan: corridor RED green, crowd-onto-one-tile merged to 6058 raw against its 8000 footprint (the arm pre-empted the arrival machinery at the goal).
+2. Guard and scan unified on one past-independent set: RED and crowd jam both green - and five work-arrival shapes stranded (three gatherers worked 4 of 1200 ticks, carrier sat in Return 2400 ticks, press-in man lost his node, nearer-wall routing flipped, research rally cascades).
+3. Terminal proximity band for work targets (arrival owns the band): no change - the stands that starve the arrivals happen mid-route, not at the terminal.
+
+The production file is back at the d4a381c scope with the attempt recorded in its own comment; the corridor grind is pinned ignored in `crates/sim/tests/work_walk.rs` (turns back on with the verdict). The missing half is liveness: the ruled 0024 wait/retarget production slice (all-held flips jam to wait, gather retargets in-radius else waits) is what lets a stood walk stay live. Without it the arm deadlocks work; with it the unification can re-land.
+
+Options for the owner, cheapest first: (A, recommended) land the 0024 wait/retarget slice first, then re-land this arm behind it - the RED pin is cut and waiting; (B) restate the five arrival fixtures to stood-and-wait numbers, blessing the deadlock as the rule - cheap in code, expensive in play (carriers stop coming home); (C) keep D52's work-walk press-through and close this ADR as declined - the corridor grind stays a known defect.
