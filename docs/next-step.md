@@ -1,3 +1,15 @@
+# OPEN — fix Spec gaps on stop-at-contact (review b277e94..0713f31 open, handover)
+
+**Prior implementation (what the fix changes):** `crates/sim/src/world/motion.rs:814-838` (movers-never-past + press-deeper-inside-only refusal with contact landing, `WaitBlocked`), `:856-873` (target-less `Move` seat-holder goal refusal via `reach_between`, touching counts); `crates/sim/src/lib.rs:2129` (`plan_path_avoiding` goal-shift scope, Gather/Build skipped `:2160-2168`), `:3395` (`arrival_seat` touch trigger `<=` `:3416`); `crates/sim/src/world/step.rs` Build arm disc-overlap step-out (`:1686` caller).
+
+**Tests pinning it:** `overlap.rs` (crowd floor), `head_on.rs` (open-field round + corridor sidestep), `collision.rs` (never-inside + arrival), `gather_touching.rs` (ten-men queue), `gather_continuous.rs` (no-overlap + queue exemption), `gather_contact.rs` (floor + convergence), `one_place_per_man.rs` (queue), `replan.rs` (floor + arrival), `moving_bodies.rs` (engagement pause).
+
+**Measures today:** head-on +0 / gather +1 raw (off -6209/-1724 red); ten-men closest 8016; 0.95 face exact; build 12/12; overlap bin 16.87 s vs 37.27 s baseline; full suite 213 green with only the 6 triaged pre-existing reds; HEAD `0713f31` in sync with `origin/main`, tree clean; OCR on the range complete with 0 findings (model `muse-spark-1.3-contributor`).
+
+**Open Spec findings, worst-first:** (1) no floor at goal for target-less Moves — sequential arrivals can stack at 0.000; (2) stopped bodies still go past after fresh-stamp replan (corridor exception generalized to open-field rester chain); (3) press-only-if-deeper refuses one tick late; (4) WaitBlocked + replan thrash + seat-as-write reads as shove; (5) 0024 all-held wait/retarget still not in production.
+
+**Next:** fix test-first, target-less move goal floor first, then past-generalization and push mechanism; then review note (Performance + Stability), commit by name, push.
+
 # CLOSED — stop-at-contact for walking and gathering (owner: report fixed, pushed)
 
 **Where this stands:** green and pushed (`b2e53b7` production+restates, `9b2bbdd` OCR round; in sync with origin). Both repros off -6209/-1724 red to +0/+1 raw contact; ten-men closest 8016; 0.95 face exact; build 12/12; overlap bin 16.87 s vs 37.27 s baseline. Full suite 213 green with only the 6 triaged pre-existing reds (`replan.rs` fixed as a bonus). OCR adversarial (session-model override): 6 test-hygiene findings, all closed. Standing: 0024 all-held wait/retarget in production; owner call on the next tranche.
