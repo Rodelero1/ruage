@@ -396,6 +396,148 @@ fn an_arms_route_ends_where_it_can_strike() {
     );
 }
 
+/// **A friendly stander present at the order is planned round: never strictly inside.**
+/// Q1/Q2/Q4 pin (2026-12-08): single friendly mover, plain walk, open ground, idle
+/// friendly stander on the straight line. Strict box (`dx.abs() < reach &&
+/// dy.abs() < reach`, `reach` = sum of radii) never holds; touching the grown
+/// face is the solver's certified graze, not a Stack. Only moving `is_mate`
+/// may overlap; a stopped mate blocks.
+#[test]
+fn a_blocked_unit_is_never_inside_a_standing_friendly_body() {
+    let Some(mut world) = fresh() else { return };
+    let Some((x, y)) = open_row(&world, 8) else {
+        return;
+    };
+    let walker = next_id(&world);
+    let sitter = EntityId(walker.0 + 1);
+    let scale = world.scale();
+    let start = (
+        Fixed::from_raw(i64::from(x) * scale + scale / 2),
+        Fixed::from_raw(i64::from(y) * scale + scale / 2),
+    );
+    spawn_villager_at(&mut world, walker, (start.0, start.1));
+    spawn_villager_at(
+        &mut world,
+        sitter,
+        (
+            Fixed::from_raw(i64::from(x + 3) * scale + scale / 2),
+            Fixed::from_raw(i64::from(y) * scale + scale / 2),
+        ),
+    );
+    world.step().expect("the spawns land");
+
+    world.submit(Command::Move {
+        target: None,
+        unit: walker,
+        to: (x + 6, y),
+    });
+
+    let reach = world.reach_between(walker, sitter).raw();
+    let mut deepest: Option<(i64, i64, i64)> = None;
+    let mut max_depth = i64::MIN;
+    for tick in 0..2_000 {
+        world.step().expect("step");
+        let (a, b) = (
+            world.position(walker).expect("alive"),
+            world.position(sitter).expect("alive"),
+        );
+        let (dx, dy) = (a.0.raw() - b.0.raw(), a.1.raw() - b.1.raw());
+        if dx.abs() < reach && dy.abs() < reach {
+            let depth = (reach - dx.abs()).min(reach - dy.abs());
+            if depth > max_depth {
+                max_depth = depth;
+                deepest = Some((tick, dx, dy));
+            }
+        }
+    }
+    assert!(
+        deepest.is_none(),
+        "STACK the walker went strictly inside the stander's box (reach {reach}): {:?}",
+        deepest
+    );
+    let (tx, ty) = tile_of(&world, walker);
+    assert!(
+        (tx - i64::from(x + 6)).abs() <= 1 && (ty - i64::from(y)).abs() <= 1,
+        "and it arrives: {tx} {ty}"
+    );
+    assert_eq!(
+        tile_of(&world, sitter),
+        (i64::from(x + 3), i64::from(y)),
+        "the body it went round did not move"
+    );
+}
+
+/// **A stale route that meets a body never stacks through it.** The route is
+/// planned while the other villager is still moving (so he is dropped from the
+/// plan); the two close head-on, and the mover must refuse the penetration and
+/// replan round instead of grinding through: strictly inside never holds, and
+/// both still arrive (D189's arrival half is kept).
+#[test]
+fn a_stale_route_never_stacks_through_the_body_it_meets() {
+    let Some(mut world) = fresh() else { return };
+    let Some((x, y)) = open_row(&world, 12) else {
+        return;
+    };
+    let walker = next_id(&world);
+    let sitter = EntityId(walker.0 + 1);
+    let scale = world.scale();
+    let at = |tx: u16| {
+        (
+            Fixed::from_raw(i64::from(tx) * scale + scale / 2),
+            Fixed::from_raw(i64::from(y) * scale + scale / 2),
+        )
+    };
+    let (wx, wy) = at(x);
+    spawn_villager_at(&mut world, walker, (wx, wy));
+    let (sx, sy) = at(x + 8);
+    spawn_villager_at(&mut world, sitter, (sx, sy));
+    world.step().expect("the spawns land");
+
+    // Sitter walks west first: moving at the walker's order, so dropped from it.
+    world.submit(Command::Move {
+        target: None,
+        unit: sitter,
+        to: (x + 3, y),
+    });
+    // Walker ordered east straight at the lane the sitter is crossing.
+    world.submit(Command::Move {
+        target: None,
+        unit: walker,
+        to: (x + 10, y),
+    });
+
+    let reach = world.reach_between(walker, sitter).raw();
+    let mut deepest: Option<(i64, i64, i64)> = None;
+    let mut max_depth = i64::MIN;
+    for tick in 0..3_000 {
+        world.step().expect("step");
+        let (a, b) = (
+            world.position(walker).expect("alive"),
+            world.position(sitter).expect("alive"),
+        );
+        let (dx, dy) = (a.0.raw() - b.0.raw(), a.1.raw() - b.1.raw());
+        if dx.abs() < reach && dy.abs() < reach {
+            let depth = (reach - dx.abs()).min(reach - dy.abs());
+            if depth > max_depth {
+                max_depth = depth;
+                deepest = Some((tick, dx, dy));
+            }
+        }
+    }
+    assert!(
+        deepest.is_none(),
+        "STACK the stale route ground through the body it met (reach {reach}): {:?}",
+        deepest
+    );
+    for (id, gx) in [(walker, x + 10), (sitter, x + 3)] {
+        let (tx, ty) = tile_of(&world, id);
+        assert!(
+            (tx - i64::from(gx)).abs() <= 1 && (ty - i64::from(y)).abs() <= 1,
+            "both still arrive: {id:?} at {tx} {ty}"
+        );
+    }
+}
+
 /// **M1: a repathed route is pulled, like a planned one.** The search answers with a node per tile, and a route stored that
 /// way is walked tile centre to tile centre - the staircase the owner keeps seeing, because most long walks in a busy base
 /// are repaths rather than first plans. The route the unit is handed after a repath must be the pulled one.

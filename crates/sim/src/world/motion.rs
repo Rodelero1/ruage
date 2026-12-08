@@ -836,6 +836,57 @@ impl World {
         if pressed {
             return Some(StepDecision::WaitBlocked);
         }
+        // **A plain target-less walk never steps strictly inside a body it is not arriving on.**
+        // It stands and re-plans round it instead of pressing through: the step
+        // taken inside is what the re-plan cannot get round (the held filter only
+        // walks *out* of a box), and the fresh stamp then calls the penetration
+        // *past*. A push with no route left keeps pressing - that is how a crowd
+        // ordered onto one tile jams - and a landing on the walk's own goal is the
+        // arrival rules' business: a body holding the goal is waited beside, not
+        // refused here. Touching the grown face still presses, so the solver's
+        // certified graze and the pause chain are untouched. Work walks (gather,
+        // build, return, hunt) and walks that name a fellow body keep their own
+        // chains: pressing through a crowd is load-bearing for reaching work
+        // (D52), and the target/crowd arms above steer attackers beside their
+        // friend. This arm is the plain walk's.
+        // **No room is no deadlock.** Where no route round exists - a one-tile
+        // corridor - the re-plan comes back straight and the pair slides past
+        // each other face to face (measured: closest 8000 raw, never strictly
+        // inside), the pause still drawn on the touching ticks. Standing until a
+        // bend exists would be the lane deadlock D320's note measured; pressing
+        // after one stand would re-open the spiral, so the arm holds every time.
+        let plain_walk = matches!(
+            self.find(id).map(|entity| &entity.task),
+            Some(Task::Move { target: None, .. })
+        );
+        if !blockers.is_empty()
+            && plain_walk
+            && !unit_target
+            && self
+                .paths
+                .get(&id)
+                .is_some_and(|route| !route.points.is_empty())
+        {
+            let goal_guarded = self.replan_goal(id).is_some_and(|goal| {
+                blockers.iter().any(|clear| {
+                    let gx = clear.half.0 + clear.reach;
+                    let gy = clear.half.1 + clear.reach;
+                    (goal.0.raw() - clear.at.0).abs() <= gx
+                        && (goal.1.raw() - clear.at.1).abs() <= gy
+                })
+            });
+            if !goal_guarded {
+                let penetrating = blockers.iter().any(|clear| {
+                    let gx = clear.half.0 + clear.reach;
+                    let gy = clear.half.1 + clear.reach;
+                    (landing.0.raw() - clear.at.0).abs() < gx
+                        && (landing.1.raw() - clear.at.1).abs() < gy
+                });
+                if penetrating {
+                    return Some(StepDecision::WaitBlocked);
+                }
+            }
+        }
         // A landing that *is* the walk's current goal and overlaps another live body is refused, even when the
         // target rule above did not fire: the step would finish the walk on top of him. Ground and objects win
         // ties (checked above); a crowd on the goal re-plans round it instead of stacking on it.

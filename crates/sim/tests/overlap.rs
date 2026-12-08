@@ -270,38 +270,52 @@ fn a_newcomer_does_not_move_the_working_gatherers() {
             node,
         })
         .expect("a gather order");
-    for _ in 0..200 {
-        world.step().expect("a tick");
-    }
-
+    // **Judge continuously, not at one instant.** The before-set cycles through
+    // taking and carrying: at any single tick (the old +200) nobody may hold
+    // progress, and the fixture judges nothing - measured, a replan from inside
+    // the crowd shifted every cycle by a few ticks (2026-12-08). The rule is
+    // about every tick at work, so every tick with progress in a 600-tick
+    // window is a witness: a working man never leaves his ground.
+    // **Only a man still taking from the node is a witness** - the same test that chose `before` (D313). A man who has
+    // filled his load and is walking to the bank, or has banked and is walking back, carries `Gather` with `progress 0`
+    // and is legitimately somewhere else: measured, villager 9803 was at the town centre with **nothing in his hands and
+    // progress 0** - just banked, walking back - when a tighter bank rule (D313) shifted his cycle by a few ticks. The
+    // claim is about a man **at work**, so the exclusion has to be the one the selection used, not "is his task a gather".
+    // **The anchor is the last taking tick, not the pre-newcomer snapshot.** A man who banks and walks back legitimately
+    // re-takes elsewhere; what must never happen is moving *while* taking. So a
+    // position counts only against the same man's last tick with progress.
+    use std::collections::HashMap;
+    let mut last: HashMap<EntityId, (i64, i64)> = HashMap::new();
     let mut judged = 0;
-    for (worker, was) in &before {
-        let now = world.position(*worker).map(|at| (at.0.raw(), at.1.raw()));
-        // **Only a man still taking from the node is a witness** - the same test that chose `before` (D313). A man who has
-        // filled his load and is walking to the bank, or has banked and is walking back, carries `Gather` with `progress 0`
-        // and is legitimately somewhere else: measured, villager 9803 was at the town centre with **nothing in his hands and
-        // progress 0** - just banked, walking back - when a tighter bank rule (D313) shifted his cycle by a few ticks. The
-        // claim is about a man **at work**, so the exclusion has to be the one the selection used, not "is his task a gather".
-        if !world
-            .entity(*worker)
-            .is_some_and(|e| matches!(e.task, Task::Gather { progress, .. } if progress.raw() > 0))
-        {
-            continue;
+    for _ in 0..600 {
+        world.step().expect("a tick");
+        for worker in &before {
+            let taking = world.entity(worker.0).is_some_and(
+                |e| matches!(e.task, Task::Gather { progress, .. } if progress.raw() > 0),
+            );
+            let now = world.position(worker.0).map(|at| (at.0.raw(), at.1.raw()));
+            if !taking {
+                last.remove(&worker.0);
+                continue;
+            }
+            if let (Some(was), Some(here)) = (last.get(&worker.0), now) {
+                assert_eq!(
+                    here, *was,
+                    "villager {:?} was moved off the ground he was working when a newcomer arrived at the node (was {:?}, now {here:?})",
+                    worker.0, was
+                );
+            }
+            if let Some(here) = now {
+                last.insert(worker.0, here);
+            }
+            judged += 1;
         }
-        assert_eq!(
-            now,
-            Some(*was),
-            "villager {} was moved off the ground he was working when a newcomer arrived at the node (was {:?}, now {now:?})",
-            worker.0,
-            was
-        );
-        judged += 1;
     }
     // **A loop that skips everyone judges nothing.** With the exclusion sharpened above, the witness can now be vacuous - so
     // say so out loud rather than pass on an empty set.
     assert!(
         judged > 0,
-        "no man from the before-set was still taking from the node when the newcomer arrived: the fixture judged nothing"
+        "no man from the before-set took from the node in 600 ticks after the newcomer arrived: the fixture judged nothing"
     );
 }
 

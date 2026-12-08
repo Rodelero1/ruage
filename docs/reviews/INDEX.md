@@ -2,12 +2,22 @@
 
 # Review notes
 
-**382 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**386 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-12-05 (1)
+## 2026-12-08 (1)
 
+- **Review — standing villager is solid: refuse the penetration, re-plan round (2026-12-08)** — `2026-12-08-standing-villager.md` · A villager on a plain walk never settles on (or walks through) a standing
+
+## 2026-12-06 (2)
+
+- **Review — 0023 amendment (sequential-arrival goal press)** — `2026-12-06-0023-amendment.md`
+- **Review — villager repro fixtures (stack floor RED, rester chain pin)** — `2026-12-06-villager-repro-fixtures.md`
+
+## 2026-12-05 (2)
+
+- **Review — 0025 sign-off (pause / margin / ignore / contact)** — `2026-12-05-0025-signoff.md`
 - **2026-12-05 - prior-art watch: openaok browser merge, one AI fix, no action owed** — `2026-12-05-prior-art-watch.md` · Documentation only: 32 lines added to docs/prior-art.md and this note. No crates/,
 
 ## 2026-12-04 (2)

@@ -228,17 +228,13 @@ fn two_units_ordered_apart_are_not_a_group_and_the_loser_pauses() {
 /// **Stop ends the exemption** (D207): the developer's own list - "units give up their formation (and therefore block
 /// other) when: stop button is pressed". A mate whose order is cancelled is a body again.
 ///
-/// **Restated 2026-11-14 to the rule the engine actually has, with the measurement that forced it.** This asserted
-/// "never inside the reach", which D210 cannot honour: D210 withdrew the clamp against a body (the binary's only
-/// radius-against-radius retraction has its result discarded at the movement site, `0x8a7fe7`), and rule 6 takes a full
-/// step into a body **at rest** rather than freezing the mover, because a resting body cannot move aside. So the meeting
-/// itself overlaps by the one step he had already begun - measured **272 raw** against an 8000 reach here, and no route
-/// can prevent it: he is only told about the man when the candidate lands inside him.
-///
-/// What must not happen is the *second* half - going on through him. So the guard is: at most one step of overlap **at**
-/// the meeting, nothing inside the reach on any tick **after** it, and he still arrives. Before the search was taught to
-/// bend round a body in an open window (D211 follow-up) the closest after the meeting was **5012 raw**, and before that
-/// the same fixture's route ran straight through him at **4207**.
+/// **Restated 2026-12-08 to the stand-is-solid rule (owner Q5).** This asserted
+/// "at most one step of overlap at the meeting, nothing deeper after" - the one
+/// step is the press-through this rule removes: a routed plain walk refuses
+/// the penetration, stands, and re-plans round from outside, so the meeting
+/// never goes inside at all. What this still catches is walking *over* a
+/// stopped mate: after the stop he must be rounded (never inside) and both
+/// must get where they were going.
 #[test]
 fn a_mate_who_is_stopped_becomes_solid() {
     let Some(mut world) = common::fresh() else {
@@ -282,11 +278,13 @@ fn a_mate_who_is_stopped_becomes_solid() {
     world.step().expect("the stop lands");
 
     let reach = world.reach_between(a, b).raw();
-    // **Restated 2026-12-07 to the owner's stop-at-contact rule: the walker holds off and rounds.**
+    // **Restated 2026-12-07 to the owner's stop-at-contact rule: the walker holds off and rounds** (and
+    // 2026-12-08 stand-is-solid: the penetration is refused, never taken).
     // The old shape took one step into the resting body at the meeting and judged the round after it;
     // a press-deeper refusal stops a step short of contact instead, so the meeting never happens - the
     // round is the whole encounter. What this pins is the rule itself, every tick, plus the arrival that
     // proves the round happened instead of a wedge.
+    let stopped_at = tile_of(&world, b);
     let mut closest = i64::MAX;
     for _ in 0..400 {
         world.step().expect("step");
@@ -304,6 +302,11 @@ fn a_mate_who_is_stopped_becomes_solid() {
         "the walker never got round the stopped mate: at {:?} for {:?} after 400 ticks",
         (ax, ay),
         (x + 6, y)
+    );
+    assert_eq!(
+        tile_of(&world, b),
+        stopped_at,
+        "the stopped mate stands where he stopped"
     );
 }
 

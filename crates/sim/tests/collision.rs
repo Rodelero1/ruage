@@ -287,7 +287,8 @@ fn a_walker_never_ends_a_tick_inside_a_friend() {
     };
 
     let reach = world.reach_between(walker, stander).raw();
-    // **Restated 2026-12-07 to the owner's stop-at-contact rule: the walker never goes inside.**
+    // **Restated 2026-12-07 to the owner's stop-at-contact rule: the walker never goes inside** (and 2026-12-08
+    // stand-is-solid: a routed walk refuses the penetration and re-plans round from outside).
     // The older shapes allowed one step of overlap at the forced meeting and judged depth after it;
     // a step that would press deeper is now refused a step short of contact, so that meeting never
     // happens - the walker holds off and goes round. What this pins is the rule itself, every tick:

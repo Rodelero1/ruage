@@ -171,9 +171,10 @@ fn apart(world: &World, a: EntityId, b: EntityId) -> i64 {
     (dx * dx + dy * dy).max(0)
 }
 
-/// **Two men who meet head-on pass each other.** They are ordered a tick apart, so neither is the other's mate (D207) and
-/// the collision is a real one: the game's answer is the pause plus one repath, and the outcome is that both arrive. The
-/// engine's current answer is a permanent standoff at exactly `r1 + r2`, which is what this test refuses to accept.
+/// **Two men who meet head-on pass each other without going inside.** They are ordered a tick apart, so neither is the other's mate (D207) and
+/// the collision is a real one. **Round, not through, and never inside** (owner stop-at-contact + Q5 stand-is-solid): the
+/// first penetration is refused, both re-plan round from outside, and they pass each other without ever going strictly
+/// inside (measured closest **8006 raw** against the 8000 standoff). What this still refuses is the old standoff: both arrive.
 #[test]
 fn two_men_meeting_head_on_pass_each_other() {
     let Some(mut world) = fresh() else {

@@ -78,12 +78,12 @@ fn a_villager(world: &mut World, id: u32, column: i64, row: i64) -> EntityId {
     EntityId(id)
 }
 
-/// **A man who has stopped is walked through only *after* the mover's re-plan** (row 29, D320). The original's chain on a
-/// non-past collision is a **re-path** and a pause: the new path carries a new `createdAt`, and the man who has stood still
-/// since then is past (`path->createdAt >= lastMoveTime`), so the walker goes on. Keeping the old stamp - which this engine
-/// did - leaves a stopped man non-past for ever, and the walker sinks through him tick after tick until their centres
-/// coincide: measured, **0 raw apart at tick 176**, and 600 re-plans in 600 ticks.
-///
+/// **A man who has stopped is walked round, not through** (row 29, D320 as restated 2026-12-08 to the stand-is-solid
+/// rule, owner Q5). The old outcome - the walker going through the rester once past - is the Stack this rule removes:
+/// the first penetration is refused, the re-plan is made from outside (the held filter only walks *out* of a box),
+/// and the walk bends round with a pause drawn, never going strictly inside. What this still catches is the deleted
+/// arm's shape and the 600-sink: no re-plan issued, no pause drawn, or the walker never arriving. The past chain itself
+/// stays pinned where no room exists by `head_on`'s corridor rester.
 /// The meeting is forced the way `step_decision.rs` forces its own: the friend is put on the walker's row **after** the route
 /// exists, so he is met rather than planned around (D210b).
 /// **Ignored: deleting the arm deadlocks two soldiers in a lane** (measured 2026-11-16, in this same session). With rule 6's
@@ -132,24 +132,35 @@ fn a_stopped_friend_is_only_walked_through_after_the_replan() {
         .step()
         .expect("and one more, so he has not moved this tick");
 
-    // **The game's chain, not a stricter one** (D320). A rester who moved after the route was drawn is *not past*, so he is a
-    // collision: the mover re-paths - and a re-plan is a **new path**, so it is stamped later, which is the link that was missing -
-    // and the loser is paused. Once the stamp is later than the friend's last move the friend **is** past and the walker goes
-    // through him, which is the original's own rule (`path->createdAt >= other->lastMoveTime`) and what D239's reading of row 29
-    // describes. What must never happen is the deleted arm's shape: sinking deeper for **600 ticks** because a stopped man can
-    // never become past. So the bar is the pause window - at most 1.5 s, 60 ticks - of being inside a man who is not past.
+    // **The game's chain, restated: refuse, re-plan, pause, round.** A rester who moved after the route was drawn is
+    // *not past*, so he is a collision: the mover refuses the penetration and re-plans from outside, the loser is
+    // paused, and the walk bends round - never going strictly inside.
+    // **Restated 2026-12-07 to the owner's stop-at-contact rule: the walker holds off and rounds** (and 2026-12-08
+    // stand-is-solid: the penetration is refused, never taken). The old shape took one step into the rester at the
+    // meeting and judged the round after it; a press-deeper refusal stops a step short instead, so the meeting never
+    // happens - the round is the whole encounter. What this pins is the rule itself (never inside, even mid-round),
+    // the arrival that proves the round happened instead of a wedge, and the chain's own invariants below.
     let reach = world.reach_between(walker, friend).raw();
     let repaths_before = world.repaths();
-    // **Restated 2026-12-07 to the owner's stop-at-contact rule: the walker holds off and rounds.**
-    // The old shape took one step into the rester at the meeting and judged the round after it; a
-    // press-deeper refusal stops a step short instead, so the meeting never happens - the round is the
-    // whole encounter. What this pins is the rule itself (never inside, even mid-round), the arrival
-    // that proves the round happened instead of a wedge, and the chain's own invariants below.
     let mut closest = i64::MAX;
     let mut inside_not_past: u64 = 0;
     let mut got_past = false;
+    let mut pause_seen = false;
+    let friend_stopped_at = {
+        let p = world.position(friend).expect("the rester stands");
+        (p.0.raw() / world.scale(), p.1.raw() / world.scale())
+    };
     for _ in 0..600 {
         world.step().expect("a tick");
+        if world
+            .entity(walker)
+            .is_some_and(|entity| entity.pause_remaining > 0)
+            || world
+                .entity(friend)
+                .is_some_and(|entity| entity.pause_remaining > 0)
+        {
+            pause_seen = true;
+        }
         let (a, b) = (
             world.position(walker).expect("alive"),
             world.position(friend).expect("alive"),
@@ -177,11 +188,6 @@ fn a_stopped_friend_is_only_walked_through_after_the_replan() {
         (here.0 - 30).abs() <= 2 && (here.1 - row).abs() <= 2,
         "the walker never got round the stopped friend: at {here:?} for (30, {row}) after 600 ticks"
     );
-    assert!(
-        got_past,
-        "the friend never became past after the walker's re-plan: a re-plan that keeps the old stamp leaves a stopped man \
-         non-past for ever, so the walker can only ever sink through him"
-    );
     // NOTE: the floor above subsumes `inside_not_past` - that counter is 0 while no tick ends inside,
     // so it survives here as the diagnostic for a regression that breaks the floor, not as a second gate.
     assert!(
@@ -195,7 +201,27 @@ fn a_stopped_friend_is_only_walked_through_after_the_replan() {
          stamp, so every tick answers the same collision again"
     );
     assert!(
-        world.position(walker).is_some(),
-        "the walker is still on the map after crossing the lane"
+        pause_seen,
+        "no pause was drawn on either man in 600 ticks against a mid-lane rester"
+    );
+    assert!(
+        world.repaths() > repaths_before,
+        "no re-plan was issued in 600 ticks against a mid-lane rester"
+    );
+    let (tx, ty) = (
+        world.position(walker).expect("alive").0.raw() / world.scale(),
+        world.position(walker).expect("alive").1.raw() / world.scale(),
+    );
+    assert!(
+        (tx - 30).abs() <= 1,
+        "and the walker still walks round and arrives: tile {tx} {ty}"
+    );
+    assert_eq!(
+        {
+            let p = world.position(friend).expect("the rester stands");
+            (p.0.raw() / world.scale(), p.1.raw() / world.scale())
+        },
+        friend_stopped_at,
+        "the rester stands where he stopped"
     );
 }

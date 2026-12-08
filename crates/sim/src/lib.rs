@@ -2219,6 +2219,23 @@ impl World {
                 goal = point;
             }
         }
+        // **A body already stood inside is not walked around** - only out of.
+        // Mirrors the replan's `held` filter in `motion.rs`: the solver's
+        // start-inside exit steps to the nearest face and stops there, which
+        // strands a walk whose route is then spent (measured: a builder's
+        // re-plan from inside the base crowd came back a single point 1100 raw
+        // ahead, the route drained, and the task layer danced on the site's
+        // corner for 2000 ticks). A stopped body is never stood inside
+        // (touching is not inside), so it stays on the avoid list and the
+        // walk-round still runs.
+        let (fx, fy) = (from.0.raw(), from.1.raw());
+        clear.retain(|grown| {
+            let (gx, gy) = (grown.half.0 + grown.reach, grown.half.1 + grown.reach);
+            fx <= grown.at.0 - gx
+                || fx >= grown.at.0 + gx
+                || fy <= grown.at.1 - gy
+                || fy >= grown.at.1 + gy
+        });
         // A re-plan presses: the foray skips a near stall on a body that will have moved by next tick.
         self.plan_path_with(from, goal, reach, &clear, false)
     }

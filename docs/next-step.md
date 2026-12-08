@@ -10,6 +10,11 @@
 
 **Next:** fix test-first, target-less move goal floor first, then past-generalization and push mechanism; then review note (Performance + Stability), commit by name, push.
 
+# OPEN — standing friendly villager stack (rebased onto stop-at-contact, push owed)
+
+**Where this stands:** fix `7ea9705` + compact, rebased onto `origin/main` (`f49a4c2` stop-at-contact slice — same territory, converged: their fixtures already pin round-not-through; merged by taking their superset assertions and keeping pause/rester-unmoved pins). Their Spec-gap finding (2) — stopped bodies walk past after fresh-stamp replan in the open field — is what this fix closes. Fixtures: 1 green pin + 1 RED→green (`evasion`); restated `collision`, `head_on` open pair, `replan` (merged: floor + chain invariants + pause + rester-unmoved), `moving_bodies` (their engagement bound kept), `group_overlap` (merged: floor + arrival + rester-unmoved), `overlap` newcomer (continuous taking-tick anchor). Pre-existing reds carried: `contact_needs_one_collision`, `right_of_way` HD-band, `click_on_a_building` east-house, `modifiers` Town-Watch ×2; `overlap` staggered is the RED spec.
+**Prior implementation (what the fix changed):** `refusal()` pressed strictly-inside landings through, then `replan_around_bodies` planned from inside (held empty → straight) with a fresh stamp (past) — the 4253/8000 grind. Now the arm refuses strict penetration for plain routed walks (goal/unit-target/work chains exempt) and `plan_path_avoiding` mirrors the held inside-exclusion. Next: re-verify merged suites + fmt + gate, commit the levelled tree, push.
+
 # CLOSED — stop-at-contact for walking and gathering (owner: report fixed, pushed)
 
 **Where this stands:** green and pushed (`b2e53b7` production+restates, `9b2bbdd` OCR round; in sync with origin). Both repros off -6209/-1724 red to +0/+1 raw contact; ten-men closest 8016; 0.95 face exact; build 12/12; overlap bin 16.87 s vs 37.27 s baseline. Full suite 213 green with only the 6 triaged pre-existing reds (`replan.rs` fixed as a bonus). OCR adversarial (session-model override): 6 test-hygiene findings, all closed. Standing: 0024 all-held wait/retarget in production; owner call on the next tranche.
