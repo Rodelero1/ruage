@@ -49,10 +49,16 @@ arrivals, work walks, and walks that name a fellow body keep their old chains.
 - Stopped ex-mate (`group_overlap`): old code walks to **7593/8000**
   (mutation-proved via stash); restated to never-inside + rounds + arrives,
   stopped mate unmoved.
-- Newcomer vs working gatherers (`overlap`): the fixed +200-tick snapshot
-  went vacuous (cycle shift); restated to judge every taking-tick over 600
-  ticks against the last taking position - which also showed the one movement
-  seen is leave-and-return (legitimate re-seating), not moving-while-taking.
+- Overlap newcomer vs working gatherers (`overlap`): the fixed +200-tick
+  snapshot went vacuous (cycle shift); restated to judge every taking-tick
+  over 600 ticks against the last taking position - which also showed the one
+  movement seen is leave-and-return (legitimate re-seating), not
+  moving-while-taking.
+- Leveled onto `origin/main` (`f49a4c2` stop-at-contact slice, same
+  territory): their fixtures already pin round-not-through, so the merge takes
+  their superset assertions (engagement bound, chain invariants, arrival
+  tolerance) and keeps the pause / rester-unmoved / got_past pins. Their
+  goal-floor fix turned the `overlap` staggered RED spec green.
 - Work-walk exemption is load-bearing: scoping the arm to plain walks
   (first version covered Build) stranded a builder via a stub re-plan from
   inside the base crowd — house took 1/500 ticks. The `held` mirror in

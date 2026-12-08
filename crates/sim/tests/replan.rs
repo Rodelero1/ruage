@@ -191,6 +191,10 @@ fn a_stopped_friend_is_only_walked_through_after_the_replan() {
     // NOTE: the floor above subsumes `inside_not_past` - that counter is 0 while no tick ends inside,
     // so it survives here as the diagnostic for a regression that breaks the floor, not as a second gate.
     assert!(
+        got_past,
+        "the rester never became past after the walker's re-plan: the re-plan is not stamping fresh"
+    );
+    assert!(
         inside_not_past <= 60,
         "the walker spent {inside_not_past} ticks inside a friend who was **not** past: the game's chain answers that in one re-plan and a pause of at most 1.5 s, i.e. 60 ticks"
     );
