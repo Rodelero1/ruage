@@ -1,3 +1,13 @@
+# OPEN — single walk, formation only (ADR 0026 draft, RED cut)
+
+**Prior implementation (what the change removes):** D52's work-goal exemption scattered in `crates/sim/src/world/motion.rs` (crowded-scan gating `:633`, avoid-list only for unit-target `:660`, plain-walk anti-penetration arm `:858-889`, seat-holders only for target-less `:907`), `crates/sim/src/lib.rs` goal-shift skip for Gather/Build `:2165-2169`, arrival seats as placement `world/step.rs:46-55`.
+
+**Tests pinning it:** `crates/sim/tests/work_walk.rs::a_gatherer_is_never_inside_a_standing_friendly_body` (open-lane gather pin — green before and after: plan+step already route round in the open; the live walk-through lives in crowd/no-room + mates + seats, which the unification slice hunts next).
+
+**Measures today:** work_walk 1 passed (stander placed after the route exists, 1500 ticks, never strictly inside); evasion 8 + overlap 4 still green (unrun this slice — full suite owed before the unification lands).
+
+**Next:** hunt the true RED in the crowd shape (no-room replan-keeps-route + fresh-stamp past walk-through at a busy node, or moving-mate overlap on a group gather order), then delete the exemptions test-first; sign 0026; bank rows D52/D52a deleted on sign per manifest rule.
+
 # OPEN — fix Spec gaps on stop-at-contact (review b277e94..0713f31 open, handover)
 
 **Prior implementation (what the fix changes):** `crates/sim/src/world/motion.rs:814-838` (movers-never-past + press-deeper-inside-only refusal with contact landing, `WaitBlocked`), `:856-873` (target-less `Move` seat-holder goal refusal via `reach_between`, touching counts); `crates/sim/src/lib.rs:2129` (`plan_path_avoiding` goal-shift scope, Gather/Build skipped `:2160-2168`), `:3395` (`arrival_seat` touch trigger `<=` `:3416`); `crates/sim/src/world/step.rs` Build arm disc-overlap step-out (`:1686` caller).
