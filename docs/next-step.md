@@ -10,10 +10,10 @@
 
 **Next:** fix test-first, target-less move goal floor first, then past-generalization and push mechanism; then review note (Performance + Stability), commit by name, push.
 
-# OPEN — standing friendly villager stack (leveled onto stop-at-contact, push owed)
+# CLOSED — standing friendly villager stack (fixed, levelled, pushed)
 
 **Where this stands:** fix `d4a381c` + this compact, levelled onto `origin/main` (`f49a4c2` stop-at-contact slice — same territory, converged: their fixtures already pin round-not-through; merged by taking their superset assertions and keeping pause/rester-unmoved pins). Their Spec-gap finding (2) — stopped bodies walk past after fresh-stamp replan in the open field — is what this fix closes. Fixtures: 1 green pin + 1 RED→green (`evasion`); restated `collision`, `head_on` open pair, `replan` (merged: floor + chain invariants + pause + rester-unmoved), `moving_bodies` (their engagement bound kept), `group_overlap` (merged: floor + arrival + rester-unmoved), `overlap` newcomer (continuous taking-tick anchor). Pre-existing reds carried, verified identical on pristine main: `contact_needs_one_collision`, `right_of_way` HD-band, `click_on_a_building` east-house, `modifiers` Town-Watch ×2; `overlap` staggered turned GREEN by their goal-floor fix (was the RED spec). Merged suites re-verified green post-level.
-**Prior implementation (what the fix changed):** `refusal()` pressed strictly-inside landings through, then `replan_around_bodies` planned from inside (held empty → straight) with a fresh stamp (past) — the 4253/8000 grind. Now the arm refuses strict penetration for plain routed walks (goal/unit-target/work chains exempt) and `plan_path_avoiding` mirrors the held inside-exclusion. Next: push.
+**Prior implementation (what the fix changed):** `refusal()` pressed strictly-inside landings through, then `replan_around_bodies` planned from inside (held empty → straight) with a fresh stamp (past) — the 4253/8000 grind. Now the arm refuses strict penetration for plain routed walks (goal/unit-target/work chains exempt) and `plan_path_avoiding` mirrors the held inside-exclusion. Pushed (`d4a381c` production+restates, compact on top; in sync with origin). Their Spec-gap finding (2) is closed by this fix.
 
 # CLOSED — stop-at-contact for walking and gathering (owner: report fixed, pushed)
 
