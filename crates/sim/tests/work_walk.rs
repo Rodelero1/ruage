@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use ruage_data::{Economy, Map, Sim as Settings, Units};
 use ruage_fixed::Fixed;
-use ruage_sim::{Command, EntityId, EntityKind, World};
+use ruage_sim::{Command, EntityId, EntityKind, Task, World};
 
 mod common;
 
@@ -223,7 +223,160 @@ fn a_corridor_gatherer_is_never_inside_the_stander_in_it() {
     );
 }
 
-/// A gatherer with a stale route never stacks through the body it meets.
+/// A queue stood mid-route retargets to a free same-kind source in reach.
+/// No-bend shape: tree walls leave no way round the stander, so the walker
+/// holds contact mid-corridor, tiles short of the bush and never at it. His
+/// order-time leg spends early on the straight lane, so the 40-count that
+/// moves him off the blocked node is fed by refused stands and the spent
+/// route together. Without the arm he stands at contact to the end of the
+/// window.
+///
+/// Pins the mid-route 40-count arm (SPEC §11, D7): watched RED with the arm
+/// disabled (stands on the blocked bush to 800 ticks), GREEN with it (on the
+/// free bush inside 800). The `refused` half specifically is not isolated by
+/// this pin — it fires ~1% of the arm's trigger ticks on the acceptance match
+/// (755 of 62,484, same-course counters), and the pin holds either way.
+#[test]
+fn a_mid_route_queue_retargets_to_a_free_source_in_reach() {
+    let Some(mut world) = world_of(QUEUE_MAP) else {
+        return;
+    };
+    let scale = world.scale();
+    let bush = |tx: u16, ty: u16| {
+        world
+            .entities()
+            .iter()
+            .filter(|entity| matches!(entity.kind, EntityKind::Resource(_)))
+            .filter(|entity| world.resource_tiles(entity.id).first() == Some(&(tx, ty)))
+            .map(|entity| entity.id)
+            .next()
+            .expect("a bush where the map puts one")
+    };
+    let east = bush(14, 4);
+    let free = bush(4, 2);
+    assert_ne!(east, free, "a blocked bush and a free bush are needed");
+    let villager = world.role_unit("villager").expect("villager");
+    let at = |tx: i64| {
+        (
+            Fixed::from_raw(tx * scale + scale / 2),
+            Fixed::from_raw(4 * scale + scale / 2),
+        )
+    };
+    // Walker a tile behind the stander at full pace; stander inside, slow,
+    // ordered east first so he is moving when the gather lands, then stopped
+    // mid-corridor squarely on the lane. Contact comes ~30 ticks in with a
+    // dozen tiles of route still ahead of the walker.
+    let (wx, wy) = at(6);
+    let walker = EntityId(9_501);
+    world
+        .submit_checked(Command::Spawn {
+            id: walker,
+            player: 1,
+            kind: EntityKind::Unit,
+            unit: Some(villager),
+            position: (wx, wy),
+            speed: Fixed::parse("0.8", scale).expect("a speed"),
+            hp: 25,
+            amount: 0,
+        })
+        .expect("walker spawns");
+    let (ex, ey) = at(7);
+    let stander = EntityId(9_502);
+    world
+        .submit_checked(Command::Spawn {
+            id: stander,
+            player: 1,
+            kind: EntityKind::Unit,
+            unit: Some(villager),
+            position: (ex, ey),
+            speed: Fixed::parse("0.4", scale).expect("a speed"),
+            hp: 25,
+            amount: 0,
+        })
+        .expect("stander spawns");
+    world.step().expect("the spawns land");
+
+    world.submit(Command::Move {
+        target: None,
+        unit: stander,
+        to: (8, 4),
+    });
+    world.step().expect("the stander walks");
+    world
+        .submit_checked(Command::Gather {
+            villager: walker,
+            node: east,
+        })
+        .expect("a gather order");
+    // The queue forms mid-corridor, tiles short of the bush: the walker is
+    // never at it, and the 40-count moves him off after forty refused ticks
+    // (either half of the trigger feeds it here).
+    let mut retargeted = None;
+    for _ in 0..800 {
+        world.step().expect("step");
+        if let Some(Task::Gather { node, .. }) = world.entity(walker).map(|entity| entity.task)
+            && node == free
+        {
+            retargeted = Some(world.tick());
+            break;
+        }
+    }
+    assert!(
+        retargeted.is_some(),
+        "the queued walker never left for the free bush in 800 ticks: {:?} at {:?}",
+        world.entity(walker).map(|entity| entity.task),
+        world.position(walker),
+    );
+}
+
+// A one-tile corridor along row 4, tree walls above and below, a bush past
+// the east end — and a free bush of the same kind north-west of the mouth,
+// in reach of a walker queued mid-corridor but never on his straight route.
+const QUEUE_MAP: &str = r#"
+schema = 1
+[map]
+width = 16
+height = 9
+terrain = [
+  "GGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGG",
+  "FFFFFFFFFFFFFFFF",
+  "GGGGGGGGGGGGGGGG",
+  "FFFFFFFFFFFFFFFF",
+  "GGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGG",
+]
+[[map.resource]]
+kind = "wood"
+amount = 100
+hp = 0
+tiles = [[2,3],[3,3],[4,3],[5,3],[6,3],[7,3],[8,3],[9,3],[10,3],[11,3],[12,3],[13,3]]
+[[map.resource]]
+kind = "wood"
+amount = 100
+hp = 0
+tiles = [[2,5],[3,5],[4,5],[5,5],[6,5],[7,5],[8,5],[9,5],[10,5],[11,5],[12,5],[13,5]]
+[[map.resource]]
+kind = "food"
+amount = 200
+hp = 200
+tiles = [[14,4]]
+[[map.resource]]
+kind = "food"
+amount = 200
+hp = 200
+tiles = [[4,2]]
+[[map.town_center]]
+player = 1
+x = 1
+y = 7
+[[map.town_center]]
+player = 2
+x = 14
+y = 7
+"#;
 /// Stale-route shape, mirroring the plain-walk pin: the stander is walking when
 /// the gather order lands (so the plan drops him), then stops squarely on the
 /// lane. First contact replans with a fresh stamp; after that the stopped man

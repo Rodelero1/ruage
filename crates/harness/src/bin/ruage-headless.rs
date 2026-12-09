@@ -355,13 +355,15 @@ fn run(args: &[String]) -> Result<(), String> {
         .unwrap_or(0);
 
     // `repaths` counts the routes the engine had to plan again, which is the one reaction D279 kept.
+    // `plans` counts every route plan, so a cost A/B says which half moved (probes vs replans).
     println!(
-        "tick={} entities={} players={} hash={:016x} repaths={}",
+        "tick={} entities={} players={} hash={:016x} repaths={} plans={}",
         world.tick(),
         world.entities().len(),
         players,
         world.state_hash(),
-        world.repaths()
+        world.repaths(),
+        world.routes_planned()
     );
     Ok(())
 }

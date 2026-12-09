@@ -1,6 +1,6 @@
 # Review: U38-A liveness first, then the single-walk arm (0026 re-landed)
 
-Branch: `main` at `e9efc73` (commits `12d76cb` RED pins → `272145f` 0024 slice → `e9efc73` unified arm).
+Branch: `main` at `37f9861` (commits `12d76cb` RED pins → `272145f` 0024 slice → `e9efc73` unified arm → `37f9861` fix pass), plus settling below (headless `plans=`, mid-route arm pin).
 Spec: ADR 0024:14 (all-held wait/retarget, owner-signed 2026-12-07) + ADR 0026 (one walk, owner verdict owed/U38-A chosen).
 
 ## Performance
@@ -19,6 +19,26 @@ A/B (production at `12d76cb` vs `e9efc73`, same tree otherwise):
 |---|---|
 | pre-change production | the 7 pre-existing + corridor RED + 2 all-held REDs + restated no_pushing RED (4 pins by design) |
 | this branch | the 7 pre-existing only |
+
+## Settling — cost A/B and the `|| refused` pin (scrutiny 2026-12-09, measured after)
+
+Release headless, `--seed 7 --ticks 48000`, same pack and script throughout (`ruage-headless` now prints `plans=` beside `repaths`; 5 runs each, seeds 1–5 — the script is seed-invariant, all five identical, wall ±2%):
+
+| build | wall | plans (`routes_planned`) | repaths | hash / entities |
+|---|---|---|---|---|
+| `origin/main` (`5623e6b`) | ~21.1 s | 16,739 | 8,431 | `96bfc4…` / 151 |
+| HEAD (`37f9861`) | ~36.4 s | 27,552 (+65%) | 13,130 (+56%) | `48c062…` / 142 |
+| HEAD minus `refused` (scratch worktree, same branch) | ~24.3 s | 17,587 (+5%) | 3,399 (−60%) | `f06075…` / 145 |
+
+Attribution, corrected (the scrutiny retracted the ms-per-plan arithmetic and the goal-shift mechanism — both were wall÷count and a misread; `near_goal` is only the doorstep predicate and never reaches the planner):
+
+* Same-course counters on HEAD (full arm, hash identical with instrumentation in place): the mid-route trigger is true on 62,484 ticks, of which the `refused`-only half is **755 — 1.2%**. At most ~19 probes a match come from it. The −36%/−74%/−33% same-branch delta on removing the clause is therefore dominated by **course divergence** (different hash and entity count from early in the match), not probe CPU. The honest cost of the clause is ~1% of trigger ticks; the honest cost of the branch is the table above, largely unexplained by probes.
+* Why `arrived` catches up: gather order-time legs spend early on a straight lane (instrumented: `arrived=true` from tick 38 of the walk), and gatherers never replan, so a stood queue's route is spent while it stands. The `refused` half only ever covers the fresh-route window (~30 ticks a walk) — it accelerates a retarget by a handful of ticks there, never rescues a stranding. No shape was found where `arrived`-only strands: the corridor queue retargets at tick 223 without the clause.
+* Verdict: **keep the clause** — removing it is itself an unpinned behaviour change (no test distinguishes the halves), and its measured share is negligible. It stays pinned only at arm level (below), with this 1.2% number as the reason a dedicated pin is not worth its fragility.
+* New pin `work_walk.rs::a_mid_route_queue_retargets_to_a_free_source_in_reach`: corridor queue, free same-kind bush in reach. Watched RED with the mid-route arm disabled (stands at contact to 800 ticks), GREEN with it. Holds with and without `refused` — it guards the arm's existence, not the half.
+* Finding 4 (conjunct order) **declined**: swapping saves one of three scans already paid (the seat scan runs first regardless), acceptance effect unmeasurable — churn without a number.
+* Finding 5 stands: the rhythm pin asserts `(at - 1 + id) % 40 == 0`, i.e. retask-visibility ordering, deterministic but reorder-fragile by construction. Accepted.
+* Finding 3 unchanged: doorstep needs its own A/B before the 0026 sign. The `footprint_centre` experiment (79,421 repaths) is unexplained motion of the exemption region, not goal shifting — not a candidate, recorded so nobody retries it.
 
 ## Stability
 
