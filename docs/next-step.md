@@ -8,9 +8,9 @@
 
 **Measures today:** review `docs/reviews/2026-12-09-u38a-liveness-first.md` carries behaviour + cost A/B with corrected attribution (same-course 1.2% refused-only share); header at `c482b73`, pushed (`ls-remote` matches).
 
-**Next:** owner verdict on ADR 0026 / U38.
+**Next:** signed 2026-12-09 (see entry below).
 
-# LANDED — single walk, formation only (ADR 0026 re-landed behind 0024 liveness; owner sign owed for U38)
+# LANDED — single walk, formation only (ADR 0026 SIGNED 2026-12-09; D52/D52a deleted, MANIFEST-mapped)
 
 **Prior implementation (what the change removes):** D52's work-goal exemption scattered in `crates/sim/src/world/motion.rs` (crowded-scan gating, avoid-list only for unit-target, plain-walk anti-penetration arm, seat-holders only for target-less), `crates/sim/src/lib.rs` goal-shift skip for Gather/Build, arrival seats as placement `world/step.rs:46-55`.
 
@@ -18,7 +18,7 @@
 
 **Measures today:** `e9efc73` on top of `272145f` (0024 slice) on top of `12d76cb` (RED pins). Full suite `--no-fail-fast`: 7 reds, every one named pre-existing (east-house click, crowd_stands_round, contact_needs_one_collision, crowd_ordered_spread, Town-Watch ×2, higher_id_pauses — the last hoped fixed as a side effect, still red as on main). Corridor RED→GREEN (was dead centre at tick 204); all-held 1,444 overlap-take ticks → 0; three-gatherers rotation holds (≥500 bar GREEN); press-in, carrier, research (20), collision (4), dropoff (3) green. `cargo clippy --offline --all-targets -- -D warnings` clean, `cargo fmt --check` clean, `tools/review_check.py` gate passes. Higher-id-pauses side effect did NOT transfer; 1.5-tile doorstep constant measured, not sourced (same class as U38's UNREAD retarget constants).
 
-**Next:** owner verdict on ADR 0026 / U38 (sign / amend / rework). On sign: delete D52/D52a bank rows, MANIFEST maps D52, D52a to 0026.
+**Next:** signed 2026-12-09. D52/D52a bank rows deleted, MANIFEST maps D52, D52a to 0026, U38 closed.
 
 # OPEN — fix Spec gaps on stop-at-contact (review b277e94..0713f31 open, handover)
 

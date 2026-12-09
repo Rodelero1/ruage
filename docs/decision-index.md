@@ -2,11 +2,11 @@
 
 # Decision index
 
-**279 rows.** `docs/archive/decisions-2026-11-24.md` is ~684k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
+**277 rows.** `docs/archive/decisions-2026-11-24.md` is ~682k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
 
-- **274** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
+- **272** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
 - **4** rows read as a claim about the game with **no source pointer**.
-- **201** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
+- **199** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
 - **6** rows say they are superseded.
 
 Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section names rows the table does not file.
@@ -32,9 +32,8 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D228** — the minimum-1 rule is once per attack, and three sources say so · — · `combat`
 - **D44a** — The dead zone is not siege-only, `set` modifiers were being dropped, and it is measured body to body · —
 
-## Pathfinding & movement (90)
+## Pathfinding & movement (88)
 
-- **D52** — Soft avoidance shapes the last step, and only for a place you go to · —
 - **D53** — An order to one tile is an order to a place · —
 - **D84** — Terrain is ground; what stands on it blocks (2026-10-31) · —
 - **D98** — Two owners' rulings on movement (owner, 2026-11-02) · — · `path`
@@ -121,7 +120,6 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D348** — the window is a per-unit margin we have not read, and our tier is a stand-in for a driver nobody has read · —
 - **D349** — a body with a spent route still has a goal, and the plan's ignore clause means what it says · —
 - **D351** — a place another body holds is not a place to work from (branch `d351-reseat`, not landed) · —
-- **D52a** — Three versions failed the suite, and that is what settled the rule · —
 - **D98a** — superseded by the original's own mechanism (owner, 2026-11-03) · —
 - **D210b** — a standing body is an obstacle to the search that meets it, and only to *that* search · —
 

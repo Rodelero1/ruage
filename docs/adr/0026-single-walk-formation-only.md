@@ -1,6 +1,8 @@
-# ADR 0026: one walk, formation only (DRAFT - owner sign owed)
+# ADR 0026: one walk, formation only (signed 2026-12-09)
 
 One walk. Every step to every goal collides the same: box test, refuse the deeper press, pause the higher id, re-plan round.
+
+- **Status:** Signed 2026-12-09. Deleted 2 bank rows on sign-off: D52, D52a.
 
 ## Context
 
@@ -25,10 +27,10 @@ Gatherers leaving a crowded doorstep, two villagers to one tree, a builder to a 
 - [x] RED work-walk fixture watched failing (corridor gatherer dead centre at tick 204, past ghost after no-room replan + spent-route push; open-lane and stale-route gather pins hold green throughout)
 - [x] Unification lands test-first, full suite green, pre-existing reds named (`e9efc73` + `37f9861` + `c482b73`; `--no-fail-fast` 7 pre-existing reds only, corridor RED→GREEN, all-held 1,444→0)
 - [x] `cargo clippy --offline --all-targets -- -D warnings` clean, `cargo fmt --check` clean, review gate passes, review note with Performance + Stability (`docs/reviews/2026-12-09-u38a-liveness-first.md` + §Settling)
-- [ ] Owner verdict: sign / amend / rework (U38, options priced below)
-- [ ] On sign: D52/D52a bank rows deleted per manifest rule; MANIFEST maps D52, D52a to 0026
+- [x] Owner verdict: sign 2026-12-09 (U38).
+- [x] On sign: D52/D52a bank rows deleted, MANIFEST maps D52, D52a to 0026
 
-## Status 2026-12-09, re-landed behind liveness (U38-A executed, owner sign still owed)
+## Status 2026-12-09, signed (U38-A landed, D52/D52a deleted)
 
 Three strict unifications were tried against the corridor RED, each watched GREEN on it, and each reverted for stranding work (items 1-3 below); the fourth shape landed:
 
@@ -37,4 +39,4 @@ Three strict unifications were tried against the corridor RED, each watched GREE
 3. Terminal proximity band for work targets (arrival owns the band): no change - the stands that starve the arrivals happen mid-route, not at the terminal.
 4. Landed (`e9efc73`, fix pass `37f9861`, settling `c482b73`, review `docs/reviews/2026-12-09-u38a-liveness-first.md` + §Settling): a spent push answers a stopped body even when it reads as past, except on the arrival's own doorstep (a tile and a half round the goal, where seat/wait/retarget own the meeting); the refused-stand 40-count covers route-preserved queues mid-route. Corridor GREEN un-ignored, rotation holds, retargets + depleted green, full suite back to the 7 pre-existing reds. NOT carried over: the `higher_id_pauses` side-effect fix (still red as on main); the doorstep constant is measured, not sourced (same class as U38's UNREAD retarget constants). Cost A/B (§Settling): origin 21.1 s / 16,739 plans / 8,431 repaths vs HEAD 36.4 s / 27,552 / 13,130; `refused`-only is 755 of 62,484 trigger ticks (1.2%), so the wall delta is course divergence, not probe CPU — clause kept, pinned at arm level.
 
-Options for the owner, cheapest first: (A, recommended) land the 0024 wait/retarget slice first, then re-land this arm behind it - the RED pin is cut and waiting; (B) restate the five arrival fixtures to stood-and-wait numbers, blessing the deadlock as the rule - cheap in code, expensive in play (carriers stop coming home); (C) keep D52's work-walk press-through and close this ADR as declined - the corridor grind stays a known defect.
+Options for the owner, cheapest first: (A, executed as U38-A and signed) land the 0024 wait/retarget slice first, then re-land this arm behind it - the RED pin is cut and waiting; (B) restate the five arrival fixtures to stood-and-wait numbers, blessing the deadlock as the rule - cheap in code, expensive in play (carriers stop coming home); (C) keep D52's work-walk press-through and close this ADR as declined - the corridor grind stays a known defect.

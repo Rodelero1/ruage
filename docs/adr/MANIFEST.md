@@ -86,7 +86,9 @@ Non-normative index. The rule text lives in the ADR itself: every ADR states eac
 | D207 | `docs/adr/0025-de-movement-pause-margin-ignore-contact.md` | Signed 2026-12-05 |
 | D237 | `docs/adr/0025-de-movement-pause-margin-ignore-contact.md` | Signed 2026-12-05 |
 | D331 | `docs/adr/0025-de-movement-pause-margin-ignore-contact.md` | Signed 2026-12-05 (bank section stays: planner question belongs to routing) |
-| D1–D3, D7, D11, D14, D19, D20, D23–D168, D174, D190, D201–D203, D206, D208–D236, D238, D240, D242–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
+| D52 | `docs/adr/0026-single-walk-formation-only.md` | Signed 2026-12-09 |
+| D52a | `docs/adr/0026-single-walk-formation-only.md` | Signed 2026-12-09 |
+| D1–D3, D7, D11, D14, D19, D20, D23–D51, D53–D168, D174, D190, D201–D203, D206, D208–D236, D238, D240, D242–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
 
 Rulings made this slice:
 - ADRs numbered from 0001 in migration order (Q11 amended 2026-11-25: owner was wrong; old bank deleted at the end, so no permanent collision). Superseded 2026-11-26: bank rows are deleted on sign-off instead (owner rule), so no terminal bulk deletion.
