@@ -1,4 +1,4 @@
-# OPEN — settle U38-A cost: probe A/B + `|| refused` pin (scrutiny 2026-12-09 owed)
+# LANDED — settle U38-A cost: probe A/B + `|| refused` pin (`c482b73`, pushed, in sync)
 
 **Where this stands:** headless prints `plans=` beside `repaths` (harness, committed); cost A/B recorded in `docs/reviews/2026-12-09-u38a-liveness-first.md` §Settling (origin 21.1 s / 16,739 / 8,431 vs HEAD 36.4 s / 27,552 / 13,130 vs HEAD-minus-refused 24.3 s / 17,587 / 3,399 — 5 runs each, seed-invariant); same-course counters: refused-only is 755 of 62,484 trigger-true ticks (1.2%), so the branch wall delta is course divergence, not probe CPU. Refused-half verdict: KEEP (removal is an unpinned change; share negligible), pinned at arm level only. Mid-route arm pin `a_mid_route_queue_retargets_to_a_free_source_in_reach` RED-without-arm / GREEN-with (holds either half). Finding 4 declined (one of three scans), Finding 5 accepted as deterministic, Finding 3 still needs its A/B before sign.
 
@@ -6,9 +6,9 @@
 
 **Tests pinning it:** `work_walk.rs::a_mid_route_queue_retargets_to_a_free_source_in_reach` (mid-route 40-count arm pin: RED with the arm disabled, GREEN with it; holds with and without `refused`, which fires 1.2% of trigger ticks — arm-level only, by measurement); `gather_all_held.rs` (4), `no_pushing.rs` (2, restated retarget), `work_walk.rs` corridor GREEN, `farm.rs` spent-idle.
 
-**Measures today:** review `docs/reviews/2026-12-09-u38a-liveness-first.md` carries behaviour + cost A/B with corrected attribution (same-course 1.2% refused-only share); header at `37f9861`.
+**Measures today:** review `docs/reviews/2026-12-09-u38a-liveness-first.md` carries behaviour + cost A/B with corrected attribution (same-course 1.2% refused-only share); header at `c482b73`, pushed (`ls-remote` matches).
 
-**Next:** commit (harness `plans=`, mid-route arm pin, note, compact), full gate + suite, push via controller. Then owner verdict on ADR 0026 / U38.
+**Next:** owner verdict on ADR 0026 / U38.
 
 # LANDED — single walk, formation only (ADR 0026 re-landed behind 0024 liveness; owner sign owed for U38)
 
