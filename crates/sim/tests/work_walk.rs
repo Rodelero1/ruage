@@ -128,12 +128,7 @@ fn world_of(map_text: &str) -> Option<World> {
 /// the retreat replan fresh-stamps past him, the spent route pushes straight
 /// back into him.
 ///
-/// IGNORED, not deleted: the d4a381c arm is plain-walk-only, and unifying it
-/// to every task stranded work arrivals (ADR 0026 note in `motion.rs`: three
-/// gatherers 4/1200 ticks, carrier stuck in Return 2400 ticks). The liveness
-/// half - the ruled 0024 wait/retarget production slice - lands first; this
-/// pin turns back on with it. Watched RED 2026-12-09: dead centre at tick 204.
-#[ignore]
+/// PINNED, no longer ignored: the 0024 liveness half has landed behind it.
 #[test]
 fn a_corridor_gatherer_is_never_inside_the_stander_in_it() {
     let Some(mut world) = world_of(CORRIDOR_MAP) else {

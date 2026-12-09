@@ -542,6 +542,13 @@ impl World {
         // him - holds him for the rest of the match: measured, a loaded woodcutter pressed a castle footprint for
         // 400,000 ticks with the bank stuck at 100 of 400. His goal is his drop site, and the arm walks the wall, not
         // the anchor, so a route that leads beside it is a route he can finish.
+        //
+        // **A spent gather walks at his node, a spent builder at his site** (ADR 0026, U38-A try 3: one walk).
+        // Try 2's spent-push refusal strands a stood queue when the route is gone: the stand is recorded but the
+        // re-plan above bails for want of a goal, so the man never walks round - measured, three gatherers worked
+        // 4 of 1200 ticks, the third standing one step short of the bush for the match. The order-time plan aims
+        // at the same point, so this only re-draws the leg the queue stands on. Where no room exists the search
+        // fails, the old route stays, and the man stands (the corridor, the 0024 wait) - never through.
         match self.find(id)?.task {
             Task::Move { to, .. } | Task::Hunt { to } => Some(to),
             Task::Return { drop, .. } => {
@@ -604,6 +611,43 @@ impl World {
         // length the moment a friend touches the same spot would un-jam every crowd in the game - while a walk
         // that names a fellow body must stop at contact instead of stacking onto him.
         let unit_target = matches!(target, Some(thing) if thing != id && self.find(thing).is_some_and(|entity| entity.kind == EntityKind::Unit));
+        // **A spent work push answers a stopped body even when it reads as past** (ADR 0026, U38-A try 2:
+        // one walk). The measured corridor grind walks through *after* the route is spent (ticks 179-204): the
+        // retreat re-plan's fresh stamp calls the stander past, and the push presses dead centre. A routed walk
+        // keeps the past rule - its bend is what gets round. A spent push has no route left to bend, so walking
+        // through a stopped body is ghosting, not rounding - *unless the body holds the walk's own goal*.
+        // The arrival owns the goal's doorstep: a queue at contact with a taker, a ring round a tree, a yard
+        // beside a drop site. Refusing there strands the queue a step short of the seat that would resolve it
+        // (measured: three gatherers worked 4 of 1200 ticks, two retarget pins and the depleted pin all red -
+        // the stand sits outside retarget reach with no way in). The grind the arm exists to stop walks through
+        // bodies tiles from anything the mover works, so the exemption ends a tile and a half out: the contact
+        // queue (0.4), the seat band (0.7) and a step of slack all fit inside it, and the corridor stander at six
+        // tiles never does. Plain target-less walks keep their own arm below byte-for-byte; walks naming a unit
+        // keep the arrival above.
+        let spent_work_push = !unit_target
+            && !matches!(
+                self.find(id).map(|entity| &entity.task),
+                Some(Task::Move { target: None, .. })
+            )
+            && self
+                .paths
+                .get(&id)
+                .is_none_or(|route| route.points.is_empty());
+        // **The arrival's doorstep** (U38-A): the goal the task is still walking to, in the task's own terms.
+        // Inside a tile and a half the meeting belongs to the seat, the wait and the retarget - the push walks
+        // on, and the arrival answers. Beyond it the push is grinding through the open field, and the arm refuses.
+        let near_goal = match &entity.task {
+            Task::Gather { node, .. } => self.position(*node),
+            Task::Build { site } => self.position(*site),
+            Task::Return { drop, .. } => self.position(*drop),
+            Task::Move { to, .. } | Task::Hunt { to } => Some(*to),
+            _ => None,
+        }
+        .is_some_and(|goal| {
+            (landing.0.raw() - goal.0.raw()).abs() <= self.scale + self.scale / 2
+                && (landing.1.raw() - goal.1.raw()).abs() <= self.scale + self.scale / 2
+        });
+        let grind = spent_work_push && !near_goal;
         // **Hammer A (2026-12-07): a target-less walk still stops at contact** - with a body holding its own
         // route goal. Mid-route the walk presses through and re-plans exactly as before (the rester chain, the
         // corridor exception); only a landing that overlaps a goal-sitter is refused, so a crowd ordered onto one
@@ -777,7 +821,7 @@ impl World {
             // planned round, so planning-time staleness cannot excuse walking into it (measured: two villagers
             // meeting head-on ghosted to -6209 raw, and two woodcutters to one tree stacked to -1724, because a
             // freshly re-planned stamp made every mover past on alternating ticks).
-            if !moving && self.is_past(id, other.id) {
+            if !moving && self.is_past(id, other.id) && !grind {
                 continue;
             }
             // **A body that has stopped is not a ghost** (D281). D279 read its silence as an exemption - a paused man or one
@@ -856,16 +900,17 @@ impl World {
         // bend exists would be the lane deadlock D320's note measured; pressing
         // after one stand would re-open the spiral, so the arm holds every time.
         //
-        // **ADR 0026 note (2026-12-09): unifying this arm to every task was tried
-        // and reverted.** The past-independent, push-covering scan held the
-        // corridor work-walk grind (watched RED to GREEN: dead centre at tick
-        // 204), but stranded every work arrival that converges through a
-        // squeeze: three gatherers worked 4 of 1200 ticks, a carrier sat in
-        // Return for 2400 ticks, the press-in man lost his node, plus routing
-        // and rally cascades. The liveness half - the ruled 0024 wait/retarget
-        // production slice - is what lets a stood walk stay live; without it
-        // the arm deadlocks work. The grind is pinned in `work_walk.rs`
-        // (ignored, verdict owed) until that slice lands.
+        // **ADR 0026 note (2026-12-09, re-landed U38-A): unifying this arm to every task was tried
+        // three ways and reverted, then re-landed behind the ruled 0024 wait/retarget production slice.
+        // The past-independent, push-covering scan held the corridor work-walk grind (watched RED to GREEN:
+        // dead centre at tick 204), but stranded every work arrival that converges through a squeeze: three
+        // gatherers worked 4 of 1200 ticks, a carrier sat in Return for 2400 ticks, the press-in man lost his
+        // node, plus routing and rally cascades. The missing half was liveness: a stood walk with no
+        // retarget/wait production rule is dead by construction. What re-landed is narrower - a spent push
+        // answers a stopped body even when it reads as past (the corridor grind walks through *after* the
+        // route is spent), except on the arrival's own doorstep (a tile and a half round the goal), where the
+        // seat, the wait and the retarget own the meeting and the push walks on. Routed walks keep the past
+        // rule and their bends. The corridor pin is green with the arm live; the arrival suites hold.
         let plain_walk = matches!(
             self.find(id).map(|entity| &entity.task),
             Some(Task::Move { target: None, .. })

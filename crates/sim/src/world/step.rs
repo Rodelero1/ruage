@@ -1614,14 +1614,19 @@ impl World {
                     // re-target within a kind, never across). With the seat book gone this is the only thing that moves a man off a
                     // node that will not seat him, and its trigger is now the **refusal count itself** - a seat that never existed
                     // cannot refuse him. `STALLED_TICKS` keeps it from being the per-tick re-plan D182 measured at 35 s -> 400 s.
-                    // **Refused means arrived and still not taking**, not merely on the way: a man walking in has nothing to look at
-                    // yet, and counting his walk would re-task every gatherer 40 ticks after he set off (measured: three of three
-                    // `gather_touching` fixtures red for exactly that).
+                    // **Refused means stood and still not taking**, whether the route is spent or the press is held (U38-A:
+                    // the unified arm stands a work walk at contact with its route kept, so `arrived` alone never fires
+                    // for a queue). A man walking in has nothing to look at yet, and counting his walk would re-task
+                    // every gatherer 40 ticks after he set off (measured: three of three `gather_touching` fixtures
+                    // red for exactly that) - so the count needs the motion pass's witness, not the route's: `stalled`
+                    // counts consecutive refused stands and is cleared the moment a step is taken, so a walker is
+                    // never counted and a stood queue answers in forty ticks.
                     let arrived = self
                         .paths
                         .get(&entity.id)
                         .is_none_or(|route| route.points.is_empty());
-                    if is_resource && arrived && !at_node {
+                    let refused = self.stalled.get(&entity.id).copied().unwrap_or(0) > 0;
+                    if is_resource && !at_node && (arrived || refused) {
                         let waited = self
                             .square_refused
                             .get(&entity.id)
