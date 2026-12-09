@@ -8,6 +8,8 @@
 
 **Next:** owner verdict on U38 (recommendation: land the ruled 0024 wait/retarget production slice first, then re-land the arm behind it - option A in ADR 0026's status). On sign: delete D52/D52a bank rows, MANIFEST maps to 0026; un-ignore the corridor pin test-first.
 
+**U38-A Task 1 RED (2026-12-09, watched failing):** `crates/sim/tests/gather_all_held.rs` — 2 pins, both RED on today's tree. Twelve idle standers on a 0.6-tile ring hold every arrival seat without counting against the D186 order-time cap; the admitted newcomer walks in and takes while overlapped 1444/1500 ticks instead of retargeting (free tree in reach) or waiting with his order (lone tree).
+
 # OPEN — fix Spec gaps on stop-at-contact (review b277e94..0713f31 open, handover)
 
 **Prior implementation (what the fix changes):** `crates/sim/src/world/motion.rs:814-838` (movers-never-past + press-deeper-inside-only refusal with contact landing, `WaitBlocked`), `:856-873` (target-less `Move` seat-holder goal refusal via `reach_between`, touching counts); `crates/sim/src/lib.rs:2129` (`plan_path_avoiding` goal-shift scope, Gather/Build skipped `:2160-2168`), `:3395` (`arrival_seat` touch trigger `<=` `:3416`); `crates/sim/src/world/step.rs` Build arm disc-overlap step-out (`:1686` caller).
