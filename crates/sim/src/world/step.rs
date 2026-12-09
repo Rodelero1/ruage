@@ -1695,13 +1695,26 @@ impl World {
                     } else if at_node
                         && self.arrival_crowded(entity.id)
                         && !self.arrival_working(entity.id)
+                        // **A spent node is done, and a full load goes home** (U38-A fix pass): the take arm
+                        // below owns both — an emptied node retasks or finishes (the AI-visible idle), and a
+                        // brimming carrier returns. The wait answers only a live node with room for more.
+                        && self.find(node).is_some_and(|n| n.amount.raw() > 0)
+                        && entity.carry.raw() < i64::from(carry_cap) * self.scale
                     {
                         // **All-held arrival waits or leaves** (0024 amendment 2026-12-07, U38-A). Every face
                         // candidate is held and the man has nothing to take yet: taking here would stack him
                         // inside the stander (measured, 1444 of 1500 ticks overlapped while taking). The
                         // same-kind source in reach answers instead, and where none stands in reach he waits:
                         // stands, keeps his order, retries. A man already taking keeps his place (D246).
-                        if let Some(next) = self.nearest_like_free(entity.position, node, entity.id)
+                        // **A bounded rhythm, not a per-tick search** (U38-A fix pass): the retarget probe costs
+                        // a route per candidate, so an unthrottled waiter re-pays the per-tick re-plan the D182
+                        // throttle was built to stop. The probe fires only on ticks with `(tick + id) %
+                        // STALLED_TICKS == 0`; between probes the waiter stands silently. The rhythm doubles as
+                        // the stay-before-leaving delay.
+                        if (self.tick + u64::from(entity.id.0))
+                            .is_multiple_of(u64::from(Self::STALLED_TICKS))
+                            && let Some(next) =
+                                self.nearest_like_free(entity.position, node, entity.id)
                         {
                             work.retasks.push((entity.id, next));
                         }
@@ -1785,12 +1798,20 @@ impl World {
                         // sends the man at a wall for ever: measured, a woodcutter pressed against the tree's tile with
                         // **clearance 528** and his own place 0.03 tiles away, re-planning 5,214 times in 400,000 ticks and
                         // never moving. His place is walkable ground beside the node, which is where the order points.
-                        let next = match self.next_waypoint(entity.id) {
+                        let mut next = match self.next_waypoint(entity.id) {
                             // **The order points at the node** (D293): there is no place beside it to prefer.
                             Some(point) if self.tile_of(point) == self.tile_of(target) => point,
                             Some(point) => point,
                             None => target,
                         };
+                        // **A waypoint underfoot is spent, not aimed at** (U38-A fix pass): a re-plan can leave
+                        // its first point where the body stands (goal inside the crowd, exit-corner start), and
+                        // aiming at it yields the zero step the movement pass skips - so the route never spends
+                        // and the stand never counts. Aim at the node instead; motion answers the step, and a
+                        // refusal re-plans the route clean.
+                        if next == entity.position {
+                            next = target;
+                        }
                         let (dx, dy) = step_towards(entity.position, next, delta.raw());
                         (Fixed::from_raw(dx), Fixed::from_raw(dy))
                     }

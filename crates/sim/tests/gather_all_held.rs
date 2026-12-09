@@ -255,6 +255,11 @@ fn spawn(world: &mut World, at: (Fixed, Fixed), id: u32) -> EntityId {
 /// every one of the fifty face candidates without counting against the
 /// order-time cap, which is what makes the arrival-time arm answer.
 fn hold_every_seat(world: &mut World) -> Vec<EntityId> {
+    hold_every_seat_at(world, 10, 10, 7_000)
+}
+
+/// The same ring centred on an explicit tile, with explicit ids.
+fn hold_every_seat_at(world: &mut World, cx: i64, cy: i64, first_id: u32) -> Vec<EntityId> {
     let scale = world.scale();
     let mut holders = Vec::new();
     for i in 0..12u32 {
@@ -264,10 +269,10 @@ fn hold_every_seat(world: &mut World) -> Vec<EntityId> {
         holders.push(spawn(
             world,
             (
-                Fixed::from_raw(10 * scale + scale / 2 + dx),
-                Fixed::from_raw(10 * scale + scale / 2 + dy),
+                Fixed::from_raw(cx * scale + scale / 2 + dx),
+                Fixed::from_raw(cy * scale + scale / 2 + dy),
             ),
-            7_000 + i,
+            first_id + i,
         ));
     }
     holders
@@ -284,6 +289,63 @@ fn node_at(world: &World, tx: i64) -> EntityId {
         .map(|entity| entity.id)
         .expect("a tree")
 }
+
+/// A tree at (10,10) to fill up on, and a second tree at (13,10) — three
+/// tiles off, inside gather reach — whose seats are all held. Lets a
+/// brimming carrier be ordered onto the held node with `progress` zeroed.
+const BRIM_MAP: &str = r#"
+schema = 1
+[map]
+width = 22
+height = 22
+terrain = [
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGFGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGFGGFGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGG",
+]
+[[map.resource]]
+kind = "wood"
+amount = 10
+hp = 0
+tiles = [[10,10]]
+[[map.resource]]
+kind = "wood"
+amount = 50000
+hp = 0
+tiles = [[13,10]]
+[[map.resource]]
+kind = "wood"
+amount = 50000
+hp = 0
+tiles = [[13,7]]
+[[map.town_center]]
+player = 1
+x = 1
+y = 1
+[[map.town_center]]
+player = 2
+x = 20
+y = 20
+"#;
 
 /// Ticks on which the newcomer takes while strictly inside another live
 /// body's box — the take the all-held arm exists to forbid.
@@ -414,5 +476,125 @@ fn all_held_waits_with_order_when_nothing_free_is_in_reach() {
             .is_some_and(|entity| matches!(entity.task, Task::Gather { node, .. } if node == held)),
         "a wait keeps the order, it does not idle or wander: {:?}",
         world.entity(newcomer).map(|entity| entity.task)
+    );
+}
+
+/// A brimming carrier holds his order instead of wandering it away.
+/// The take arm owns a full load (`brimming → Return`, or a stand where no
+/// drop site answers): the all-held wait must not answer first and send a
+/// full carrier back to the tree he came from. This world names no drop
+/// site, so going home is impossible and the correct answer is to stand:
+/// order kept, no takes, no wandering.
+///
+/// Written before the change (SPEC §11, D7): without the carry guard the
+/// arrival probes the tree he came from and leaves for it with a full load.
+#[test]
+fn all_held_brimming_carrier_holds_his_order() {
+    let mut world = world_on(BRIM_MAP, "brim.toml");
+    let scale = world.scale();
+    let home_tree = node_at(&world, 10);
+    let held = node_at(&world, 13);
+    assert_ne!(held, home_tree, "a filling tree and a held tree are needed");
+    let _holders = hold_every_seat_at(&mut world, 13, 10, 7_000);
+    // Fills up on the open tree. With no drop site in the pack the take
+    // arm cannot send him home, so he stands brimming on his own tree.
+    let carrier = spawn(
+        &mut world,
+        (
+            Fixed::from_raw(7 * scale + scale / 2),
+            Fixed::from_raw(10 * scale + scale / 2),
+        ),
+        9_501,
+    );
+    world
+        .submit_checked(Command::Gather {
+            villager: carrier,
+            node: home_tree,
+        })
+        .expect("a gather order");
+    let cap = 10 * scale;
+    let mut full_at = None;
+    for _ in 0..2_000 {
+        world.step().expect("a tick");
+        if world.carry(carrier).raw() >= cap {
+            full_at = Some(world.tick());
+            break;
+        }
+    }
+    let full_tick = full_at.expect("the carrier fills his load on the open tree");
+    // Ordered onto the held tree with a full load: the wait arm stands
+    // down, and the take arm has no drop site to send him to, so he stands
+    // with his order instead of walking back with ten wood.
+    world
+        .submit_checked(Command::Gather {
+            villager: carrier,
+            node: held,
+        })
+        .expect("a gather order onto the held tree");
+    world.step().expect("the order lands");
+    for _ in 0..800 {
+        world.step().expect("a tick");
+        let task = world.entity(carrier).map(|entity| entity.task);
+        assert!(
+            matches!(task, Some(Task::Gather { node, .. }) if node == held),
+            "a brimming carrier ordered onto an all-held node holds his order (full at {full_tick}): {task:?}"
+        );
+    }
+}
+
+/// An all-held arrival probes the neighbourhood on a bounded rhythm, not
+/// every tick. The retarget search costs a route per candidate
+/// (`nearest_like_in` → `can_reach`), so an unthrottled waiter re-pays the
+/// per-tick re-plan the D182 throttle was built to stop (35 s → 400 s).
+/// The probe fires only on ticks with `(tick + id) % STALLED_TICKS == 0` —
+/// forty ticks of quiet stands between attempts — which doubles as the
+/// stay-before-leaving delay.
+///
+/// Written before the change (SPEC §11, D7): the retarget tick is the
+/// alignment itself, so there is no luck in the assertion.
+#[test]
+fn all_held_retarget_probes_on_a_bounded_rhythm() {
+    let mut world = world_on(PAIR_MAP, "pair.toml");
+    let scale = world.scale();
+    let held = node_at(&world, 10);
+    let free = node_at(&world, 14);
+    assert_ne!(held, free, "two trees are needed: one held, one free");
+    let _holders = hold_every_seat(&mut world);
+    let newcomer_id = 9_501u32;
+    let newcomer = spawn(
+        &mut world,
+        (
+            Fixed::from_raw(13 * scale + scale / 2),
+            Fixed::from_raw(10 * scale + scale / 2),
+        ),
+        newcomer_id,
+    );
+    world
+        .submit_checked(Command::Gather {
+            villager: newcomer,
+            node: held,
+        })
+        .expect("a gather order");
+    world.step().expect("the order lands");
+    // The first tick the arrival leaves for the free tree. Unthrottled this
+    // is the tick after arrival; throttled it is the first probing tick, so
+    // the retarget tick itself carries the rhythm number.
+    let mut retargeted = None;
+    for _ in 0..600 {
+        world.step().expect("a tick");
+        if let Some(Task::Gather { node, .. }) = world.entity(newcomer).map(|entity| entity.task)
+            && node == free
+        {
+            retargeted = Some(world.tick());
+            break;
+        }
+    }
+    let at = retargeted.expect("the arrival leaves for the free tree");
+    // The probe fires on the rhythm tick; the re-task lands on the next
+    // visible tick, so the assertion reads one behind the poll.
+    assert_eq!(
+        (at - 1 + u64::from(newcomer_id)) % 40,
+        0,
+        "the retarget probe fires on the bounded rhythm, not every tick (retargeted at tick {at})"
     );
 }

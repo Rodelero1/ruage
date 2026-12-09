@@ -384,3 +384,104 @@ fn an_emptied_farm_leaves_a_husk_that_nothing_blocks_and_then_goes() {
         "a husk is a picture, not a building: it vanishes after its while"
     );
 }
+
+/// **A spent farm with no free seat idles instead of waiting on it.**
+/// The all-held wait is for a node that still holds work: a plot with no
+/// food left is done, and the engine's answer is the take arm's — look for
+/// the next plot of the same role, and where there is none, finish so the
+/// idleness is visible. Waiting with an order on an empty square would hide
+/// the farmer from the AI that re-tasks idlers.
+///
+/// Written before the change (SPEC §11, D7): without the spent-node guard
+/// the arrival waits on the husk for the rest of the match.
+#[test]
+fn a_spent_farm_with_no_free_seat_idles() {
+    let Some(mut world) = fresh() else {
+        return;
+    };
+    let scale = world.scale();
+    let (x, y) = clear_ground(&world);
+    let farm = a_farm(&mut world, (x, y), 0);
+    // Idle standers on a tight ring hold every arrival face without counting
+    // against any order-time cap (the same shape as the tree pins).
+    for i in 0..16u32 {
+        let angle = f64::from(i) / 16.0 * std::f64::consts::TAU;
+        let dx = (angle.cos() * 0.45 * scale as f64) as i64;
+        let dy = (angle.sin() * 0.45 * scale as f64) as i64;
+        let id = EntityId(
+            world
+                .entities()
+                .iter()
+                .map(|entity| entity.id.0)
+                .max()
+                .unwrap_or(0)
+                + 1,
+        );
+        world
+            .submit_checked(Command::Spawn {
+                id,
+                player: 1,
+                kind: EntityKind::Unit,
+                unit: world.role_unit("villager"),
+                position: (
+                    Fixed::from_raw(x * scale + scale / 2 + dx),
+                    Fixed::from_raw(y * scale + scale / 2 + dy),
+                ),
+                speed: Fixed::from_raw(scale * 8 / 10),
+                hp: 25,
+                amount: 0,
+            })
+            .expect("a stander on clear ground");
+        world.step().expect("the stander lands");
+    }
+    let newcomer = a_villager(&mut world, (x + 3, y + 3));
+    world
+        .submit_checked(Command::Gather {
+            villager: newcomer,
+            node: farm,
+        })
+        .expect("a gather order onto a spent farm");
+    // The plot is done: the farmer finishes (Idle) instead of standing on it
+    // with an order, and he never takes from an empty square.
+    let mut idled = false;
+    let mut last = world
+        .position(newcomer)
+        .map(|here| (here.0.raw(), here.1.raw()));
+    let mut biggest_step = 0i64;
+    for _ in 0..1_000 {
+        world.step().expect("stepping");
+        if let Some(here) = world.position(newcomer) {
+            let (hx, hy) = (here.0.raw(), here.1.raw());
+            if let Some((wx, wy)) = last {
+                biggest_step = biggest_step.max((hx - wx).abs().max((hy - wy).abs()));
+            }
+            last = Some((hx, hy));
+        }
+        if world
+            .entity(newcomer)
+            .is_none_or(|entity| matches!(entity.task, Task::Idle))
+        {
+            idled = true;
+            break;
+        }
+        let taking = world.entity(newcomer).is_some_and(
+            |entity| matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0),
+        );
+        assert!(
+            !taking,
+            "the newcomer took from a spent farm while waiting on it"
+        );
+    }
+    assert!(
+        idled,
+        "a farmer sent to a spent farm with no free seat never finished: {:?}",
+        world.entity(newcomer).map(|entity| entity.task)
+    );
+    // No seat opened for him: a placement teleports further in one tick than
+    // any walk (0.8 tiles/s is 800 raw at this scale), so a big step means the
+    // pin judged the seat path instead of the wait it was cut for.
+    assert!(
+        biggest_step <= 1_000,
+        "the newcomer was seated (a {biggest_step}-raw step in one tick), so every face was not held after all"
+    );
+}
