@@ -3409,6 +3409,33 @@ impl World {
     ///
     /// **Who yields**: the man who is not working. A man at work is never moved (D246, the owner's rule 4), and when both are
     /// working the binary's right of way decides - the lower id keeps the spot (`008a80ff cmp eax,esi / jle`).
+    /// **Whether an arrival is crowded** (0024 all-held arm, U38-A): some other live body meets the
+    /// mover's own box — the seat's own trigger (touching counts, U36). Alone at the node the man takes;
+    /// crowded with no seat he waits or leaves.
+    pub(crate) fn arrival_crowded(&self, mover: EntityId) -> bool {
+        let Some(here) = self.find(mover) else {
+            return false;
+        };
+        let own = self.body_radius(here.unit);
+        let at = here.position;
+        self.entities.iter().any(|other| {
+            if other.kind != EntityKind::Unit || other.hp <= 0 || other.id == mover {
+                return false;
+            }
+            let his = self.body_radius(other.unit);
+            (at.0.raw() - other.position.0.raw()).abs() <= own + his
+                && (at.1.raw() - other.position.1.raw()).abs() <= own + his
+        })
+    }
+
+    /// **Whether the arrival already works the node** (D246): a man taking from the node is never seated
+    /// off his place, and the all-held arm never moves him either.
+    pub(crate) fn arrival_working(&self, mover: EntityId) -> bool {
+        self.find(mover).is_some_and(
+            |entity| matches!(entity.task, crate::Task::Gather { progress, .. } if progress.raw() > 0),
+        )
+    }
+
     pub(crate) fn arrival_seat(
         &self,
         mover: EntityId,

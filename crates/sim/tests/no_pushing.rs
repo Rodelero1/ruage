@@ -170,18 +170,27 @@ fn a_crowd_round_one_tree() -> Option<Crowd> {
     })
 }
 
-/// **A man who cannot get his square takes the next tree of the same column.** He is sent at a tree whose every
-/// square is taken; the tree of the same column five tiles east has room. Standing beside the first one for the rest
-/// of the match - which is what `main` does - is the defect D204 names.
+/// **A man with no square takes the next tree of the same column** (0024
+/// amendment 2026-12-07, U38-A: every side held means the arrival does not
+/// take a held place — he retargets to the same-kind source in reach, else
+/// waits. This restates the D290 press-in-take half at arrival; the walk
+/// half stands — friends still press through each other mid-route with no
+/// floor (D290), and the D204 re-target was always for the man who cannot get
+/// a square).
+///
+/// Was `a_man_who_can_press_in_keeps_the_node_he_was_given` (D290/D291: press
+/// in and keep the node). That take stacked the newcomer inside the crowd;
+/// the signed amendment forbids it, and the owner's D204 picture — *"look for
+/// another free place at next tile with same resource instead of fighting over
+/// the place at the same tile"* — is the rule that now holds at arrival too.
 /// **Un-parked 2026-11-15: D213 fixed it.** The man was stuck in `Task::Return` at `(11.378, 6.947)` for 2,000 ticks after
 /// his first square was refused, because the stop at his drop site was not a stander to his own plan - `last_moved` was
 /// stamped on every tick, so the plan walked him into a body and then asked for a route it could not build.
 #[test]
-fn a_man_who_can_press_in_keeps_the_node_he_was_given() {
+fn a_man_with_no_square_takes_the_next_tree_of_the_same_column() {
     let Some(mut crowd) = a_crowd_round_one_tree() else {
         return;
     };
-    let scale = crowd.world.scale();
     crowd
         .world
         .submit_checked(Command::Gather {
@@ -189,14 +198,42 @@ fn a_man_who_can_press_in_keeps_the_node_he_was_given() {
             node: crowd.crowded,
         })
         .expect("a gather order");
+    // While taking, strictly inside a body of the crowd is the forbidden
+    // take, not a graze: touching the grown face is contact, inside is a stack.
+    let mut overlap_takes = 0u32;
     for _ in 0..2_000 {
         crowd.world.step().expect("a tick");
+        let taking = crowd.world.entity(crowd.newcomer).is_some_and(
+            |entity| matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0),
+        );
+        if !taking {
+            continue;
+        }
+        for (id, _) in &crowd.crowd {
+            let (Some(a), Some(b)) = (
+                crowd.world.position(crowd.newcomer),
+                crowd.world.position(*id),
+            ) else {
+                continue;
+            };
+            let touch =
+                crowd.world.body_radius_of(crowd.newcomer) + crowd.world.body_radius_of(*id);
+            if (a.0.raw() - b.0.raw()).abs() < touch && (a.1.raw() - b.1.raw()).abs() < touch {
+                overlap_takes += 1;
+                break;
+            }
+        }
     }
+    assert_eq!(
+        overlap_takes, 0,
+        "MEASURED the arrival took on a held place on {overlap_takes} ticks instead of leaving for the free tree"
+    );
     let entity = crowd
         .world
         .entity(crowd.newcomer)
         .expect("the newcomer is alive");
     let at = entity.position;
+    let scale = crowd.world.scale();
     let task = entity.task;
     let node = match task {
         Task::Gather { node, .. } => node,
@@ -206,24 +243,13 @@ fn a_man_who_can_press_in_keeps_the_node_he_was_given() {
             at.1.raw() as f64 / scale as f64
         ),
     };
-    // **A man who can press in keeps the node he was given** (D290/D291): with no press floor in the original, "no square for him"
-    // is not a reason to send him elsewhere - he presses in and takes from the tree he was ordered to. The D204 re-target is for a
-    // man who cannot reach the node at all, and it never crosses a resource kind.
     assert_eq!(
         node,
-        crowd.crowded,
-        "MEASURED the man was moved off the node he was given while he can press in and work it: {node:?} at ({:.3},{:.3}), \
-         the free tree of the same column is {:?}",
+        crowd.free,
+        "MEASURED the man with no square stayed on the crowded tree instead of taking the free one of the same column: {node:?} at ({:.3},{:.3})",
         at.0.raw() as f64 / scale as f64,
-        at.1.raw() as f64 / scale as f64,
-        crowd.free
+        at.1.raw() as f64 / scale as f64
     );
-    let Task::Gather { progress, .. } = task else {
-        unreachable!("just matched")
-    };
-    // **Taking is not promised** (D289/D290): a man behind a crowd may stand refused and take nothing, which is the original's own
-    // best-reported behaviour. What the engine promises is that it never moves him off the node, and that is what this asserts.
-    let _ = progress;
 }
 
 /// **Nobody in the crowd is moved off his square.** `push_the_standing` displaces a body a twentieth of a tile after

@@ -1687,6 +1687,20 @@ impl World {
                     {
                         work.seats.push((entity.id, seat));
                         (Fixed::ZERO, Fixed::ZERO)
+                    } else if at_node
+                        && self.arrival_crowded(entity.id)
+                        && !self.arrival_working(entity.id)
+                    {
+                        // **All-held arrival waits or leaves** (0024 amendment 2026-12-07, U38-A). Every face
+                        // candidate is held and the man has nothing to take yet: taking here would stack him
+                        // inside the stander (measured, 1444 of 1500 ticks overlapped while taking). The
+                        // same-kind source in reach answers instead, and where none stands in reach he waits:
+                        // stands, keeps his order, retries. A man already taking keeps his place (D246).
+                        if let Some(next) = self.nearest_like_free(entity.position, node, entity.id)
+                        {
+                            work.retasks.push((entity.id, next));
+                        }
+                        (Fixed::ZERO, Fixed::ZERO)
                     } else if at_node {
                         // Standing still at the thing being worked is what entitles a worker to take from it.
                         // **A standing tree is chopped down first.** Until its hit points are gone it yields nothing;

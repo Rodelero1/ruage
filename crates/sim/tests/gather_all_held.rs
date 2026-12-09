@@ -278,14 +278,21 @@ fn node_at(world: &World, tx: i64) -> EntityId {
         .entities()
         .iter()
         .filter(|entity| matches!(entity.kind, EntityKind::Resource(_)))
-        .min_by_key(|entity| (entity.position.0.raw() - (tx * world.scale() + world.scale() / 2)).abs())
+        .min_by_key(|entity| {
+            (entity.position.0.raw() - (tx * world.scale() + world.scale() / 2)).abs()
+        })
         .map(|entity| entity.id)
         .expect("a tree")
 }
 
 /// Ticks on which the newcomer takes while strictly inside another live
 /// body's box — the take the all-held arm exists to forbid.
-fn overlap_take_ticks(world: &mut World, newcomer: EntityId, others: &[EntityId], ticks: u32) -> u32 {
+fn overlap_take_ticks(
+    world: &mut World,
+    newcomer: EntityId,
+    others: &[EntityId],
+    ticks: u32,
+) -> u32 {
     let mut overlapped = 0u32;
     for _ in 0..ticks {
         world.step().expect("a tick");
@@ -342,9 +349,9 @@ fn all_held_retargets_when_free_in_reach() {
     world.step().expect("the order lands");
     // Admitted, not answered at the door: the idle ring counts against no cap.
     assert!(
-        world.entity(newcomer).is_some_and(
-            |entity| matches!(entity.task, Task::Gather { node, .. } if node == held)
-        ),
+        world
+            .entity(newcomer)
+            .is_some_and(|entity| matches!(entity.task, Task::Gather { node, .. } if node == held)),
         "admission: newcomer task is {:?}, want Gather on {:?}",
         world.entity(newcomer).map(|entity| entity.task),
         held
@@ -355,9 +362,9 @@ fn all_held_retargets_when_free_in_reach() {
         "the arrival took on a held place on {overlapped} ticks instead of leaving for the free tree"
     );
     assert!(
-        world.entity(newcomer).is_some_and(
-            |entity| matches!(entity.task, Task::Gather { node, .. } if node == free)
-        ),
+        world
+            .entity(newcomer)
+            .is_some_and(|entity| matches!(entity.task, Task::Gather { node, .. } if node == free)),
         "with every seat held and a free tree in reach, the arrival leaves: {:?}",
         world.entity(newcomer).map(|entity| entity.task)
     );
@@ -389,9 +396,9 @@ fn all_held_waits_with_order_when_nothing_free_is_in_reach() {
     // judging it.
     world.step().expect("the order lands");
     assert!(
-        world.entity(newcomer).is_some_and(
-            |entity| matches!(entity.task, Task::Gather { node, .. } if node == held)
-        ),
+        world
+            .entity(newcomer)
+            .is_some_and(|entity| matches!(entity.task, Task::Gather { node, .. } if node == held)),
         "the newcomer must be admitted onto the held node for the arrival to judge him"
     );
     let overlapped = overlap_take_ticks(&mut world, newcomer, &holders, 1_500);
@@ -402,9 +409,9 @@ fn all_held_waits_with_order_when_nothing_free_is_in_reach() {
     // Waiting is not idling: the order is kept every tick, so a freed seat is
     // retried rather than forgotten.
     assert!(
-        world.entity(newcomer).is_some_and(
-            |entity| matches!(entity.task, Task::Gather { node, .. } if node == held)
-        ),
+        world
+            .entity(newcomer)
+            .is_some_and(|entity| matches!(entity.task, Task::Gather { node, .. } if node == held)),
         "a wait keeps the order, it does not idle or wander: {:?}",
         world.entity(newcomer).map(|entity| entity.task)
     );
