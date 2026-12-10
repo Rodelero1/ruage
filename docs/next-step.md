@@ -1,4 +1,16 @@
-# OPEN — ban single-tick walk jumps over standing bodies (Q6 inset-vs-adjacency, research filed)
+# OPEN — fix Spec gaps on stop-at-contact (review b277e94..0713f31 open, handover)
+
+**Prior implementation (what the fix changes):** `crates/sim/src/world/motion.rs:814-838` (movers-never-past + press-deeper-inside-only refusal with contact landing, `WaitBlocked`), `:856-873` (target-less `Move` seat-holder goal refusal via `reach_between`, touching counts); `crates/sim/src/lib.rs:2129` (`plan_path_avoiding` goal-shift scope, Gather/Build skipped `:2160-2168`), `:3395` (`arrival_seat` touch trigger `<=` `:3416`); `crates/sim/src/world/step.rs` Build arm disc-overlap step-out (`:1686` caller).
+
+**Tests pinning it:** `overlap.rs` (crowd floor), `head_on.rs` (open-field round + corridor sidestep), `collision.rs` (never-inside + arrival), `gather_touching.rs` (ten-men queue), `gather_continuous.rs` (no-overlap + queue exemption), `gather_contact.rs` (floor + convergence), `one_place_per_man.rs` (queue), `replan.rs` (floor + arrival), `moving_bodies.rs` (engagement pause).
+
+**Measures today:** head-on +0 / gather +1 raw (off -6209/-1724 red); ten-men closest 8016; 0.95 face exact; build 12/12; overlap bin 16.87 s vs 37.27 s baseline; full suite 213 green with only the 6 triaged pre-existing reds; HEAD `0713f31` in sync with `origin/main`, tree clean; OCR on the range complete with 0 findings (model `muse-spark-1.3-contributor`).
+
+**Open Spec findings, worst-first:** (1) no floor at goal for target-less Moves — sequential arrivals can stack at 0.000; (2) stopped bodies still go past after fresh-stamp replan (corridor exception generalized to open-field rester chain); (3) press-only-if-deeper refuses one tick late; (4) WaitBlocked + replan thrash + seat-as-write reads as shove; (5) 0024 all-held wait/retarget still not in production.
+
+**Next:** fix test-first, target-less move goal floor first, then past-generalization and push mechanism; then review note (Performance + Stability), commit by name, push.
+
+# LANDED — ban single-tick walk jumps over standing bodies (ADR 0027 SIGNED 2026-12-10; U39/U40 closed)
 
 **Prior implementation (what the change examines):** `crates/sim/src/world/motion.rs` `move_bodies` (step-time walk: segment + landing guard, refusal = wait-in-place-and-retry, replan only on refused steps); `crates/sim/src/lib.rs` `segment_enters_open_box` slab guard, `crowded_by_node_sitter`; `crates/sim/src/world/step.rs` gather decide arm (all-held wait/retarget with one rhythm, square-refusal rhythm, brimming-carrier guard, seat + stood-queue seating).
 
@@ -6,7 +18,7 @@
 
 **Measures today:** repro `./target/release/window config --seed 7`. Jump = one walked tick's segment intersecting a standing body's box (all units x all tasks; mates/is_mate is not a formation and grants no walk-through, formations unimplemented so the exception covers nothing). Seats are the game's own placement (destination-validated), extended to the stood queue; overlap budget is the measured inset or zero, never tuned. Baseline binary saved at `/tmp/headless-baseline` (hash 34247fde, repaths 13130, plans 27552).
 
-**Next:** full suite shows the 7 pre-existing reds plus ONE new red (wall-clearance pin vs ruled seat -200, filed as U40) -> owner verdict RECEIVED 2026-12-10: Follow DE (option A, scope the pin to blockers the man is not working) -> apply verdict (scoped pin) -> clippy / fmt / ai-review / review note (Performance + Stability) -> ADR 0027 sign-off -> push main to origin. Tree left uncommitted pending the landing; nothing of this slice is on main yet.
+**Next:** signed 2026-12-10. U39 no-jump + U40 scoped pin (option A, follow DE) landed as `ced5463`; suite back to the 7 pre-existing reds, 0 new. MANIFEST maps U39 to 0027, live files regen below. Push `ced5463` + sign commit to origin via controller (box has no rights).
 
 # LANDED — settle U38-A cost: probe A/B + `|| refused` pin (`c482b73`, pushed, in sync)
 
@@ -29,18 +41,6 @@
 **Measures today:** `e9efc73` on top of `272145f` (0024 slice) on top of `12d76cb` (RED pins). Full suite `--no-fail-fast`: 7 reds, every one named pre-existing (east-house click, crowd_stands_round, contact_needs_one_collision, crowd_ordered_spread, Town-Watch ×2, higher_id_pauses — the last hoped fixed as a side effect, still red as on main). Corridor RED→GREEN (was dead centre at tick 204); all-held 1,444 overlap-take ticks → 0; three-gatherers rotation holds (≥500 bar GREEN); press-in, carrier, research (20), collision (4), dropoff (3) green. `cargo clippy --offline --all-targets -- -D warnings` clean, `cargo fmt --check` clean, `tools/review_check.py` gate passes. Higher-id-pauses side effect did NOT transfer; 1.5-tile doorstep constant measured, not sourced (same class as U38's UNREAD retarget constants).
 
 **Next:** signed 2026-12-09. D52/D52a bank rows deleted, MANIFEST maps D52, D52a to 0026, U38 closed.
-
-# OPEN — fix Spec gaps on stop-at-contact (review b277e94..0713f31 open, handover)
-
-**Prior implementation (what the fix changes):** `crates/sim/src/world/motion.rs:814-838` (movers-never-past + press-deeper-inside-only refusal with contact landing, `WaitBlocked`), `:856-873` (target-less `Move` seat-holder goal refusal via `reach_between`, touching counts); `crates/sim/src/lib.rs:2129` (`plan_path_avoiding` goal-shift scope, Gather/Build skipped `:2160-2168`), `:3395` (`arrival_seat` touch trigger `<=` `:3416`); `crates/sim/src/world/step.rs` Build arm disc-overlap step-out (`:1686` caller).
-
-**Tests pinning it:** `overlap.rs` (crowd floor), `head_on.rs` (open-field round + corridor sidestep), `collision.rs` (never-inside + arrival), `gather_touching.rs` (ten-men queue), `gather_continuous.rs` (no-overlap + queue exemption), `gather_contact.rs` (floor + convergence), `one_place_per_man.rs` (queue), `replan.rs` (floor + arrival), `moving_bodies.rs` (engagement pause).
-
-**Measures today:** head-on +0 / gather +1 raw (off -6209/-1724 red); ten-men closest 8016; 0.95 face exact; build 12/12; overlap bin 16.87 s vs 37.27 s baseline; full suite 213 green with only the 6 triaged pre-existing reds; HEAD `0713f31` in sync with `origin/main`, tree clean; OCR on the range complete with 0 findings (model `muse-spark-1.3-contributor`).
-
-**Open Spec findings, worst-first:** (1) no floor at goal for target-less Moves — sequential arrivals can stack at 0.000; (2) stopped bodies still go past after fresh-stamp replan (corridor exception generalized to open-field rester chain); (3) press-only-if-deeper refuses one tick late; (4) WaitBlocked + replan thrash + seat-as-write reads as shove; (5) 0024 all-held wait/retarget still not in production.
-
-**Next:** fix test-first, target-less move goal floor first, then past-generalization and push mechanism; then review note (Performance + Stability), commit by name, push.
 
 # CLOSED — standing friendly villager stack (fixed, levelled, pushed)
 

@@ -1,7 +1,7 @@
-# ADR 0027: no single-tick jump over a standing body; the stood queue gets seated
+# ADR 0027: no single-tick jump over a standing body; the stood queue gets seated (signed 2026-12-10)
 
 - **U-row alias:** U39.
-- **Status:** Decided 2026-12-10 by evidence (research note 2026-12-10, seed-7 slivers on this box). Owner sign-off owed.
+- **Status:** Signed 2026-12-10. Landing `ced5463` (no-jump guard + stood-queue seats + one rhythm + carrier guard, plus the U40 scoped wall pin below).
 
 ## Context
 
@@ -36,12 +36,14 @@ Crowded arrivals separate onto faces as before, with the stood queue seated inst
 ## Sign-off checklist
 
 - [x] RED fixtures watched failing (max-step teleport 2,896 raw vs 800 step; corridor never-inside holds throughout; crossing form guards the walk)
-- [ ] Full suite green with pre-existing reds only, named
-- [ ] `cargo clippy --offline --all-targets -- -D warnings` clean, `cargo fmt --check` clean
-- [ ] Review note with Performance + Stability (`docs/reviews/2026-12-10-no-jump.md`)
-- [ ] Owner verdict: sign
-- [ ] On sign: MANIFEST row 0027, `make decision-index`, regen live files
+- [x] Full suite green with pre-existing reds only, named (`ced5463`; `--no-fail-fast` 7 pre-existing reds only — east-house click, crowd_ordered, crowd_stands_round, contact_needs_one, higher_id_pauses, Town-Watch x2; wall pin green again via the U40 scoping below)
+- [x] `cargo clippy --offline -p ruage-sim --all-targets -- -D warnings` clean, `cargo fmt --check` clean (full-workspace clippy needs network for `itoa` on this box; scoped run is the gate)
+- [x] Review note with Performance + Stability (`docs/reviews/2026-12-10-no-jump-u40.md`)
+- [x] Owner verdict: sign 2026-12-10 (U39 + U40 option A, follow DE)
+- [x] On sign: MANIFEST row 0027, `make decision-index`, regen live files
 
-## Status 2026-12-10, decided by evidence (U39)
+## Status 2026-12-10, signed (U39 landed, U40 scoped pin landed with it)
 
-Research verdict 2026-12-10 (`docs/prior-art.md`): inset plus stand-next-to-each-other - the overlap budget is the measured inset or zero, and the ring is face-adjacency seating refused against held bodies. Slivers on this box: seated crews at box-gap 0.69-0.74, zero strictly-inside same-node pairs, the scatter all in the unseated tail. Implementation lands the queue extension, the single rhythm and the carrier guard test-first, with the walk's no-jump guard and replan quieting behind the same fixtures. Awaiting the suite A/B and the owner sign-off.
+Research verdict 2026-12-10 (`docs/prior-art.md`): inset plus stand-next-to-each-other - the overlap budget is the measured inset or zero, and the ring is face-adjacency seating refused against held bodies. Slivers on this box: seated crews at box-gap 0.69-0.74, zero strictly-inside same-node pairs, the scatter all in the unseated tail. Implementation lands the queue extension, the single rhythm and the carrier guard test-first, with the walk's no-jump guard and replan quieting behind the same fixtures. Landing `ced5463`, suite back to the 7 pre-existing reds, review `docs/reviews/2026-12-10-no-jump-u40.md`.
+
+Landing amendment (U40, owner verdict Follow DE 2026-12-10, option A): the wall pin (`no_unit_ever_stands_with_its_body_inside_a_wall`, D176) measures `body_clearance_unworked` - clearance against every blocked tile except the man's own gather-node tile, which the ruled seat stands 200 raw inside by design (U31/U34). `body_clearance` itself is untouched; building, eviction and foundation pins stay strict.
