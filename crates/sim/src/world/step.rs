@@ -40,8 +40,12 @@ impl World {
         // closes is solid for them.
         self.step_gates();
         self.move_bodies(std::mem::take(&mut work.deltas))?;
-        // **The arrival's separation is a placement, not a step** (D356.1): the game writes the position
-        // (`func_002697C0` -> `Method15(out_x, out_y)`), and a step here would be refused by the body it separates from.
+        // **A seat is the game's own placement** (U39, D356.1): the game writes the position
+        // (`func_002697C0` -> `Method15(out_x, out_y)`) once `func_002699A0` accepts a point. A walked seat was
+        // tried and measured out: takes grant before the walk lands, the pause locks in crowds, the seat sits
+        // inside the walk's own target box, and every lane out of a radial queue crosses a holder - so the walk
+        // freezes where the placement separates. The seat's own checks refuse held bodies and blocked tiles; the
+        // walk's guard below owns the steps.
         let now = self.tick;
         for (id, point) in std::mem::take(&mut work.seats) {
             // **A placement is not a walk.** The man is put down a body's width along the node's side, so the route he was
@@ -1626,14 +1630,29 @@ impl World {
                         .get(&entity.id)
                         .is_none_or(|route| route.points.is_empty());
                     let refused = self.stalled.get(&entity.id).copied().unwrap_or(0) > 0;
-                    if is_resource && !at_node && (arrived || refused) {
+                    // **A brimming carrier is the take arm's, not this arm's** (U39): with a full load the take
+                    // arm owns him (brimming to Return, or a stand where no drop site answers). Counting his stall
+                    // here would answer first and walk him back to the tree he came from with ten wood - which is
+                    // what stranded him at the holder ring now answers instead of ghosting through it.
+                    if is_resource
+                        && !at_node
+                        && (arrived || refused)
+                        && entity.carry.raw() < i64::from(carry_cap) * self.scale
+                    {
                         let waited = self
                             .square_refused
                             .get(&entity.id)
                             .copied()
                             .filter(|(at, _)| *at == node)
                             .map_or(0, |(_, count)| count);
-                        if waited >= Self::STALLED_TICKS {
+                        // **One retarget rhythm** (U39): the square probe answers on the same bounded grid as the
+                        // all-held wait arm's probe - `(tick + id) % STALLED_TICKS == 0` - whichever path the arrival
+                        // took to the queue (ghosted through past holders to the wait arm, or stalled at their ring
+                        // and counted here). The bound the pin protects is the count, not the path: forty refused
+                        // ticks before the neighbourhood is searched, never every tick.
+                        let on_rhythm = (self.tick + u64::from(entity.id.0))
+                            .is_multiple_of(u64::from(Self::STALLED_TICKS));
+                        if waited >= Self::STALLED_TICKS && on_rhythm {
                             match self.nearest_like_free(entity.position, node, entity.id) {
                                 Some(next) => {
                                     work.square_refusals.push((entity.id, None));
@@ -1643,8 +1662,12 @@ impl World {
                                 None => work.square_refusals.push((entity.id, Some((node, 0)))),
                             }
                         } else {
-                            work.square_refusals
-                                .push((entity.id, Some((node, waited.saturating_add(1)))));
+                            let held = if waited >= Self::STALLED_TICKS {
+                                Self::STALLED_TICKS
+                            } else {
+                                waited.saturating_add(1)
+                            };
+                            work.square_refusals.push((entity.id, Some((node, held))));
                         }
                     } else if self.square_refused.contains_key(&entity.id) {
                         // He is on his node, or away from it: the count belongs to the node he has left.
@@ -1687,7 +1710,14 @@ impl World {
                         work.ignore_marks.push((entity.id, IGNORE_BIT_GATHER, true));
                         work.ignore_marks.push((entity.id, IGNORE_BIT_OTHER, false));
                     }
-                    if at_node
+                    // **One seat per queue** (U39): the seat fires for a man at the node, or for a man refused
+                    // at a holder ring whose crowd is taking there - the game's second man steps to the next free
+                    // spot rather than filing behind the first for the match. The crowd must be at the node, read
+                    // with the same arrival ruler, because a bump mid-route belongs to the walk and the retarget,
+                    // never to a placement. A blocked walk re-seats against the new positions, and the wait arm
+                    // below owns the meeting where no seat is free.
+                    let queued = refused && self.crowded_by_node_sitter(entity.id, node, step);
+                    if (at_node || queued)
                         && let Some(seat) = self.arrival_seat(entity.id, node, entity.position)
                     {
                         work.seats.push((entity.id, seat));
@@ -1981,10 +2011,12 @@ struct TickWork {
     homing: Vec<EntityId>,
     /// Men who chose a place on a node's ring this tick and must now keep it (D186 addendum 5).
     places: Vec<(EntityId, EntityId, (Fixed, Fixed))>,
-    /// **Men whose place at a node must be written, not stepped** (D356's ruling 1). The game's separation is a
-    /// *placement*: `func_002697C0` calls the child's own set-position after `func_002699A0` accepts a point. A step would
-    /// be refused by the very body it is separating from - measured, a man held the seat 7,000 raw away and never moved, the
-    /// delta refused every tick. So this is applied after the movement pass, as a write.
+    /// **Men whose seat round a node must be walked to, not stepped** (U39). The game's separation is a
+    /// *placement* (`func_002697C0` writes the position after `func_002699A0` accepts a point), and a step toward the
+    /// freeing face would be refused by the very body it is separating from. The walk here is the honest middle: the
+    /// seat becomes the route's goal after the movement pass, and the normal walk - refusal, pause, re-plan round -
+    /// carries the man there over the coming ticks. Never a write: a one-tick teleport across a body is the jump this
+    /// file bans.
     seats: Vec<(EntityId, (Fixed, Fixed))>,
     /// **Ignore-row marks the gather action recorded** (U35): `(mover, bit, set)`. Applied after the loop like the
     /// seats, because `decide` reads the world and never writes it. Bit meanings UNREAD — recorded, not consulted.

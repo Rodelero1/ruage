@@ -118,9 +118,14 @@ impl World {
             self.record_step(index, id, why);
             // **A non-past collision buys the mover a route round it** (D281). The original's epilogue for a collision it
             // counted is `"We have %d non-past collisions ... repathing"`: the mover re-plans, and the tiles its own bodies
-            // hold are what the plan has to get round. It runs whether or not this step was allowed, because the winner of
-            // a head-on keeps his step *and* re-plans - that is what makes a crowd spread rather than stack.
-            if !blockers.is_empty() {
+            // hold are what the plan has to get round.
+            //
+            // **Only a refused step buys one** (U39): a step that was taken already walks the bend the last re-plan
+            // drew, and re-planning it every touching tick is the storm the past rule used to quiet (31 re-plans in
+            // 600 ticks against a rester who never moved). The head-on winner keeps his step *and* re-plans on the
+            // tick the press refused him - that is what makes a crowd spread rather than stack - and a taken step
+            // through the same bodies the next tick replans nothing.
+            if !blockers.is_empty() && taken == (Fixed::ZERO, Fixed::ZERO) {
                 self.replan_around_bodies(id, &blockers);
             }
             // **A ground refusal buys one new route** - the original re-plans on a terrain collision, and the throttle keeps
@@ -611,43 +616,10 @@ impl World {
         // length the moment a friend touches the same spot would un-jam every crowd in the game - while a walk
         // that names a fellow body must stop at contact instead of stacking onto him.
         let unit_target = matches!(target, Some(thing) if thing != id && self.find(thing).is_some_and(|entity| entity.kind == EntityKind::Unit));
-        // **A spent work push answers a stopped body even when it reads as past** (ADR 0026, U38-A try 2:
-        // one walk). The measured corridor grind walks through *after* the route is spent (ticks 179-204): the
-        // retreat re-plan's fresh stamp calls the stander past, and the push presses dead centre. A routed walk
-        // keeps the past rule - its bend is what gets round. A spent push has no route left to bend, so walking
-        // through a stopped body is ghosting, not rounding - *unless the body holds the walk's own goal*.
-        // The arrival owns the goal's doorstep: a queue at contact with a taker, a ring round a tree, a yard
-        // beside a drop site. Refusing there strands the queue a step short of the seat that would resolve it
-        // (measured: three gatherers worked 4 of 1200 ticks, two retarget pins and the depleted pin all red -
-        // the stand sits outside retarget reach with no way in). The grind the arm exists to stop walks through
-        // bodies tiles from anything the mover works, so the exemption ends a tile and a half out: the contact
-        // queue (0.4), the seat band (0.7) and a step of slack all fit inside it, and the corridor stander at six
-        // tiles never does. Plain target-less walks keep their own arm below byte-for-byte; walks naming a unit
-        // keep the arrival above.
-        let spent_work_push = !unit_target
-            && !matches!(
-                self.find(id).map(|entity| &entity.task),
-                Some(Task::Move { target: None, .. })
-            )
-            && self
-                .paths
-                .get(&id)
-                .is_none_or(|route| route.points.is_empty());
-        // **The arrival's doorstep** (U38-A): the goal the task is still walking to, in the task's own terms.
-        // Inside a tile and a half the meeting belongs to the seat, the wait and the retarget - the push walks
-        // on, and the arrival answers. Beyond it the push is grinding through the open field, and the arm refuses.
-        let near_goal = match &entity.task {
-            Task::Gather { node, .. } => self.position(*node),
-            Task::Build { site } => self.position(*site),
-            Task::Return { drop, .. } => self.position(*drop),
-            Task::Move { to, .. } | Task::Hunt { to } => Some(*to),
-            _ => None,
-        }
-        .is_some_and(|goal| {
-            (landing.0.raw() - goal.0.raw()).abs() <= self.scale + self.scale / 2
-                && (landing.1.raw() - goal.1.raw()).abs() <= self.scale + self.scale / 2
-        });
-        let grind = spent_work_push && !near_goal;
+        // **No spent-push exception** (U39): a push with no route left used to press through a stopped body past the
+        // arrival's doorstep (a tile and a half round the goal), because a routed walk's bend was gone and the queue
+        // behind it starved. The no-jump rule retires the distinction: a spent push is refused like a routed walk, and
+        // the queue it stood in is answered by the seat, the wait and the retarget - which own the doorstep either way.
         // **Hammer A (2026-12-07): a target-less walk still stops at contact** - with a body holding its own
         // route goal. Mid-route the walk presses through and re-plans exactly as before (the rester chain, the
         // corridor exception); only a landing that overlaps a goal-sitter is refused, so a crowd ordered onto one
@@ -816,13 +788,31 @@ impl World {
             if moving && self.is_mate(id, other.id) {
                 continue;
             }
-            // 3. A collider that has not moved since this route was planned is *past*: the route already accounts for it.
-            // A body that is still walking is never past: its position at step time is not the one the route was
-            // planned round, so planning-time staleness cannot excuse walking into it (measured: two villagers
-            // meeting head-on ghosted to -6209 raw, and two woodcutters to one tree stacked to -1724, because a
-            // freshly re-planned stamp made every mover past on alternating ticks).
-            if !moving && self.is_past(id, other.id) && !grind {
-                continue;
+            // 3. **No step crosses a standing body, not even a past one** (U39). A collider that has not moved since
+            // this route was planned used to be dropped here - the past rule walked the winner through the paused loser
+            // after a fresh-stamp re-plan. The game's own arrival answers a meeting with a seat beside the node, never
+            // with a step through a standing body, so the past test keeps its stamp and its diagnostics and loses its
+            // step: a stopped collider is refused like any other standing body, and the answer is the re-plan round it.
+            // The segment itself is tested, not only the landing: a walk's step is shorter than any body's box,
+            // so the landing test already sees what this arm names, and this is the pin that keeps it true. A start strictly inside is a walk-out, not a crossing; touching the
+            // face mid-segment is contact, not entry. The only bodies a step crosses are moving mates (the formation
+            // walk-over, dropped from the scan above).
+            if !moving {
+                let from_outside = (here.0.raw() - other.position.0.raw()).abs() >= reach
+                    || (here.1.raw() - other.position.1.raw()).abs() >= reach;
+                if from_outside
+                    && crate::segment_enters_open_box(
+                        here.0.raw(),
+                        here.1.raw(),
+                        landing.0.raw(),
+                        landing.1.raw(),
+                        other.position.0.raw(),
+                        other.position.1.raw(),
+                        reach,
+                    )
+                {
+                    pressed = true;
+                }
             }
             // **A body that has stopped is not a ghost** (D281). D279 read its silence as an exemption - a paused man or one
             // with no route left was walked through - and that made every stopped man pass-through-able, which is the
@@ -883,16 +873,17 @@ impl World {
         // **A plain target-less walk never steps strictly inside a body it is not arriving on.**
         // It stands and re-plans round it instead of pressing through: the step
         // taken inside is what the re-plan cannot get round (the held filter only
-        // walks *out* of a box), and the fresh stamp then calls the penetration
-        // *past*. A push with no route left keeps pressing - that is how a crowd
-        // ordered onto one tile jams - and a landing on the walk's own goal is the
-        // arrival rules' business: a body holding the goal is waited beside, not
-        // refused here. Touching the grown face still presses, so the solver's
-        // certified graze and the pause chain are untouched. Work walks (gather,
-        // build, return, hunt) and walks that name a fellow body keep their own
-        // chains: pressing through a crowd is load-bearing for reaching work
-        // (D52), and the target/crowd arms above steer attackers beside their
-        // friend. This arm is the plain walk's.
+        // walks *out* of a box), and no step crosses a standing body (U39), so a
+        // penetration is refused outright and the re-plan bends round from outside.
+        // A push with no route left stands like a routed walk - a crowd ordered
+        // onto one tile jams at contact instead of stacking on the point - and a
+        // landing on the walk's own goal is the arrival rules' business: a body
+        // holding the goal is waited beside, not refused here. Touching the grown
+        // face still presses, so the solver's certified graze and the pause chain
+        // are untouched. Work walks (gather, build, return, hunt) and walks that
+        // name a fellow body keep their own chains above: the press loop refuses
+        // the deeper press for every task, and the target/crowd arms steer
+        // attackers beside their friend. This arm is the plain walk's.
         // **No room is no deadlock.** Where no route round exists - a one-tile
         // corridor - the re-plan comes back straight and the pair slides past
         // each other face to face (measured: closest 8000 raw, never strictly
@@ -900,17 +891,13 @@ impl World {
         // bend exists would be the lane deadlock D320's note measured; pressing
         // after one stand would re-open the spiral, so the arm holds every time.
         //
-        // **ADR 0026 note (2026-12-09, re-landed U38-A): unifying this arm to every task was tried
-        // three ways and reverted, then re-landed behind the ruled 0024 wait/retarget production slice.
-        // The past-independent, push-covering scan held the corridor work-walk grind (watched RED to GREEN:
-        // dead centre at tick 204), but stranded every work arrival that converges through a squeeze: three
-        // gatherers worked 4 of 1200 ticks, a carrier sat in Return for 2400 ticks, the press-in man lost his
-        // node, plus routing and rally cascades. The missing half was liveness: a stood walk with no
-        // retarget/wait production rule is dead by construction. What re-landed is narrower - a spent push
-        // answers a stopped body even when it reads as past (the corridor grind walks through *after* the
-        // route is spent), except on the arrival's own doorstep (a tile and a half round the goal), where the
-        // seat, the wait and the retarget own the meeting and the push walks on. Routed walks keep the past
-        // rule and their bends. The corridor pin is green with the arm live; the arrival suites hold.
+        // **ADR 0026 note (2026-12-09, re-landed U38-A), narrowed by U39 (2026-12-10): unifying this arm to
+        // every task was tried three ways and reverted, then re-landed behind the ruled 0024 wait/retarget
+        // production slice. The past-independent, push-covering scan held the corridor work-walk grind (watched RED
+        // to GREEN: dead centre at tick 204), but stranded every work arrival that converges through a squeeze. U39
+        // retires the walk-through half of that bargain: no step crosses a standing body, past or not, spent or
+        // routed - the guard above refuses the segment, and the corridor answers with pause and re-plan, never
+        // through. The seat, the wait and the retarget still own every doorstep.
         let plain_walk = matches!(
             self.find(id).map(|entity| &entity.task),
             Some(Task::Move { target: None, .. })

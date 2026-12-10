@@ -26,8 +26,8 @@ fn repo(rel: &str) -> PathBuf {
         .join(rel)
 }
 
-/// **Every unit, after a busy run, has its body clear of every blocked tile.** The village's own map, the skirmish script for two thousand
-/// ticks: villagers crowd round trees and mines, soldiers walk past the town centre, and nothing may end up with its disc inside a wall.
+/// **Every unit, after a busy run, has its body clear of every blocked tile it is not working (U40).** The village's own map, the skirmish script for two thousand
+/// ticks: villagers crowd round trees and mines, soldiers walk past the town centre, and nothing may end up with its disc inside a wall - except the ruled 200-raw seat brush on a gatherer's own node tile.
 #[test]
 fn no_unit_ever_stands_with_its_body_inside_a_wall() {
     let units_path = repo("config/gamedata/units.toml");
@@ -68,7 +68,10 @@ fn no_unit_ever_stands_with_its_body_inside_a_wall() {
         if !matches!(entity.kind, ruage_sim::EntityKind::Unit) || entity.hp <= 0 {
             continue;
         }
-        let clearance = world.body_clearance(entity.id);
+        // **Scoped to blockers the man is not working** (U40, follow DE 2026-12-10): a gather
+        // seat stands 200 raw inside its own node's tile by design (U31/U34), so the pin
+        // measures against every blocked tile except the worked node's own.
+        let clearance = world.body_clearance_unworked(entity.id);
         if worst.is_none_or(|(seen, _)| clearance < seen) {
             worst = Some((clearance, entity.id));
         }

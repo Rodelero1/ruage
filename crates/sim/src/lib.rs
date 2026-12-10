@@ -1384,6 +1384,50 @@ fn integer_sqrt(value: i64) -> i64 {
     guess
 }
 
+/// **Whether a segment meets a box's open interior.** The no-jump test (U39): a tick's segment may touch a standing
+/// body's face - that is the game's contact - but may not enter the box it grows. All integer: each axis clips the
+/// parameter interval to the strict inequalities, compared as cross-multiplied fractions with positive denominators,
+/// and a non-empty open interval means the segment spends time strictly inside. A zero delta on an axis outside the
+/// box never enters; touching the face is not entering.
+#[must_use]
+pub(crate) fn segment_enters_open_box(
+    x1: i64,
+    y1: i64,
+    x2: i64,
+    y2: i64,
+    cx: i64,
+    cy: i64,
+    reach: i64,
+) -> bool {
+    // The open interval of `t` spent strictly inside, as fractions with positive denominators.
+    let (mut lo_n, mut lo_d) = (0i128, 1i128);
+    let (mut hi_n, mut hi_d) = (1i128, 1i128);
+    // Strict compare of two fractions with positive denominators.
+    let below = |a: i128, b: i128, c: i128, d: i128| a * d < c * b;
+    // Clip to `clo < from + t*delta < chi`, strictly. False when the interval empties.
+    let mut clip = |from: i64, delta: i64, clo: i64, chi: i64| -> bool {
+        let (from, clo, chi) = (i128::from(from), i128::from(clo), i128::from(chi));
+        if delta == 0 {
+            return from > clo && from < chi;
+        }
+        let (delta, a, b) = (i128::from(delta), clo - from, chi - from);
+        // `a < t*delta < b`. A negative delta flips the division into `(-b)/e < t < (-a)/e`.
+        let (rn, rd, xn, xd) = if delta > 0 {
+            (a, delta, b, delta)
+        } else {
+            (-b, -delta, -a, -delta)
+        };
+        if below(lo_n, lo_d, rn, rd) {
+            (lo_n, lo_d) = (rn, rd);
+        }
+        if below(xn, xd, hi_n, hi_d) {
+            (hi_n, hi_d) = (xn, xd);
+        }
+        below(lo_n, lo_d, hi_n, hi_d)
+    };
+    clip(x1, x2 - x1, cx - reach, cx + reach) && clip(y1, y2 - y1, cy - reach, cy + reach)
+}
+
 /// Gather the modifiers one effect has for a unit and an attribute into `chosen`.
 ///
 /// A modifier matches on the unit id it names, on the unit's class, or on neither (-1 means
@@ -3436,6 +3480,43 @@ impl World {
         )
     }
 
+    /// **Whether the crowd around the mover is taking at the node** (U39): some other live body within the mover's
+    /// own box whose box gap to the node is inside the arrival ruler. The stood queue forms behind bodies taking
+    /// there, and only that crowd seats a man who has not arrived yet - a bump mid-route belongs to the walk and
+    /// the retarget, never to a placement, and the arrival ruler is the same one that admits the mover himself.
+    #[must_use]
+    pub(crate) fn crowded_by_node_sitter(
+        &self,
+        mover: EntityId,
+        node: EntityId,
+        step: i64,
+    ) -> bool {
+        let Some(here) = self.find(mover) else {
+            return false;
+        };
+        let own = self.body_radius(here.unit);
+        let Some(node_at) = self.position(node) else {
+            return false;
+        };
+        let node_r = self.node_radius(node);
+        self.entities.iter().any(|other| {
+            if other.kind != EntityKind::Unit || other.hp <= 0 || other.id == mover {
+                return false;
+            }
+            let his = self.body_radius(other.unit);
+            if (here.position.0.raw() - other.position.0.raw()).abs() > own + his
+                || (here.position.1.raw() - other.position.1.raw()).abs() > own + his
+            {
+                return false;
+            }
+            let gap = self.box_gap_sq(
+                (other.position.0, other.position.1, his),
+                (node_at.0, node_at.1, node_r),
+            );
+            gap <= i128::from(step) * i128::from(step)
+        })
+    }
+
     pub(crate) fn arrival_seat(
         &self,
         mover: EntityId,
@@ -3551,8 +3632,9 @@ impl World {
             // walk's: a step onto a blocked tile is refused, standing beside one is the job.
             return Some(point);
         }
-        // Every side held: he keeps the place he has. That is the jam, and it is allowed - D289 is about the walk, this is the
-        // arrival, where the game does separate.
+        // Every side held: no seat is returned, and the gather arm's all-held rule answers instead (same-kind
+        // source in reach, else stand, keep the order and retry). The jam is never legal at arrival: taking a held
+        // place would stack the man inside the stander.
         None
     }
 
@@ -4023,6 +4105,16 @@ impl World {
     /// `r` against a square is the square grown by `r`, so the test is one distance, not a tile lookup.
     #[must_use]
     pub fn clearance_at(&self, position: (Fixed, Fixed), radius: i64) -> i64 {
+        self.clearance_at_ignoring(position, radius, None)
+    }
+
+    /// The same distance with one tile skipped: the worked blocker's own tile does not count.
+    fn clearance_at_ignoring(
+        &self,
+        position: (Fixed, Fixed),
+        radius: i64,
+        ignore: Option<(u16, u16)>,
+    ) -> i64 {
         let scale = self.scale;
         let Some(walk) = self.ground.as_ref() else {
             return i64::MAX;
@@ -4036,6 +4128,9 @@ impl World {
                 let (Ok(cx16), Ok(cy16)) = (u16::try_from(cx), u16::try_from(cy)) else {
                     continue;
                 };
+                if ignore.is_some_and(|tile| tile == (cx16, cy16)) {
+                    continue;
+                }
                 if walk.contains(cx16, cy16) && self.tile_walkable(cx16, cy16) {
                     continue;
                 }
@@ -4112,6 +4207,26 @@ impl World {
         };
         let radius = self.body_radius(entity.unit);
         self.clearance_at(entity.position, radius)
+    }
+
+    /// **A unit's clearance against blockers it is not working** (U40, follow DE 2026-12-10).
+    /// A gather seat stands the taker 200 raw inside his own node's tile by design (U31/U34:
+    /// fifty tries refuse blocked tiles, no fit test, face at -200), so the wall pin (D176)
+    /// scopes that tile out and keeps the strict floor everywhere else. A man with no
+    /// gather target answers exactly like `body_clearance`.
+    #[must_use]
+    pub fn body_clearance_unworked(&self, id: EntityId) -> i64 {
+        let Some(entity) = self.find(id) else {
+            return i64::MAX;
+        };
+        let radius = self.body_radius(entity.unit);
+        let ignore = match entity.task {
+            crate::Task::Gather { node, .. } => {
+                self.find(node).map(|at| self.tile_of_position(at.position))
+            }
+            _ => None,
+        };
+        self.clearance_at_ignoring(entity.position, radius, ignore)
     }
 
     /// Is this tile on the map at all? Free ground is the stricter question, and a rally point may

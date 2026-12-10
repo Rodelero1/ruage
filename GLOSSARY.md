@@ -11,4 +11,5 @@ Canonical terms for the decision record. Implementation-free: no file paths as d
 - **Superseded:** An old row replaced by a signed ADR. The old text stays until sign-off, then is deleted per the manifest.
 - **Manifest:** The single mapping of every D-id to its ADR successor (or parked/dropped-with-reason). The only trace after deletion.
 - **Jam:** A crowd pressed together by arrival or collision that still holds bodies apart — contact is allowed, co-location is not.
+- **Jump:** One tick's walked segment crossing another live body's box - the past-rule walk-through, banned. A refused move waits in place and retries; a far-face place is walked to round the node. Arrival seats are the game's own placement, destination-validated, not a walk.
 - **Stack:** Two or more bodies settled onto one spot — centres coincident, not merely touching. What the jam allows short of.

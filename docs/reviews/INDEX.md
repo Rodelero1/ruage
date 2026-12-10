@@ -2,13 +2,31 @@
 
 # Review notes
 
-**386 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**395 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-12-08 (1)
+## 2026-12-10 (1)
+
+- **2026-12-10 — no-jump slice + U40 scoped pin (follow DE)** — `2026-12-10-no-jump-u40.md` · U39 (no walked step crosses a standing body; seats are the game's placement, extended to the
+
+## 2026-12-09 (2)
+
+- **Review: single-walk unification tried, measured, reverted (ADR 0026, U38 verdict owed)** — `2026-12-09-single-walk-red.md` · No production lines changed net (the arm is back at its d4a381c scope, attempt recorded in its comment). ADR draft + U38 + compact + 2 green pins + 1 ignored ...
+- **Review: U38-A liveness first, then the single-walk arm (0026 re-landed)** — `2026-12-09-u38a-liveness-first.md` · Branch: main at 37f9861 (commits 12d76cb RED pins → 272145f 0024 slice → e9efc73 unified arm → 37f9861 fix pass), plus settling below (headless plans=, ...
+
+## 2026-12-08 (2)
 
 - **Review — standing villager is solid: refuse the penetration, re-plan round (2026-12-08)** — `2026-12-08-standing-villager.md` · A villager on a plain walk never settles on (or walks through) a standing
+- **Review — stop-at-contact for walking and gathering (landed 2026-12-08)** — `2026-12-08-stop-at-contact.md` · into it; (b) a landing that presses strictly inside a live non-mate body's box is refused (WaitBlocked),
+
+## 2026-12-07 (5)
+
+- **Review — 0018 amendment (press floor, owner-signed 2026-12-07)** — `2026-12-07-0018-amendment.md`
+- **Review — 0024 amendment (all-held wait, owner-signed 2026-12-07)** — `2026-12-07-0024-amendment.md`
+- **Review — Hammer A (stop-at-contact for target-less crowds, landed 2026-12-07)** — `2026-12-07-hammer-a.md`
+- **Review — press-floor source verification (0018-amendment evidence)** — `2026-12-07-press-floor-sources.md`
+- **Review — specs flipped to the variable floor, 0023 stale number corrected** — `2026-12-07-spec-floor-variables.md`
 
 ## 2026-12-06 (2)
 

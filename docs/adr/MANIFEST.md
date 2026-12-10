@@ -88,6 +88,7 @@ Non-normative index. The rule text lives in the ADR itself: every ADR states eac
 | D331 | `docs/adr/0025-de-movement-pause-margin-ignore-contact.md` | Signed 2026-12-05 (bank section stays: planner question belongs to routing) |
 | D52 | `docs/adr/0026-single-walk-formation-only.md` | Signed 2026-12-09 |
 | D52a | `docs/adr/0026-single-walk-formation-only.md` | Signed 2026-12-09 |
+| U39 | `docs/adr/0027-no-jump-tight-ring.md` | Decided 2026-12-10 (sign-off owed) |
 | D1–D3, D7, D11, D14, D19, D20, D23–D51, D53–D168, D174, D190, D201–D203, D206, D208–D236, D238, D240, D242–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
 
 Rulings made this slice:
