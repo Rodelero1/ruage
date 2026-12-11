@@ -448,3 +448,226 @@ fn kiss_walks_never_exceed_the_speed_cap() {
 fn raw_pos_fixed(world: &World, id: EntityId) -> (Fixed, Fixed) {
     world.position(id).expect("a position")
 }
+
+/// A tree on the corner's diagonal does not break the kiss: the walk still
+/// arrives Idle and the centre rests at least its own radius off the corner,
+/// never penetrating. The pillow reads the arc; the ground still refuses the
+/// tree's own tile, so a last step through the trunk would strand where the
+/// ground refuses instead - this pins that one diagonal trunk costs nothing.
+#[test]
+fn villager_still_kisses_a_corner_with_a_tree_on_the_diagonal() {
+    let Some(mut world) = seeded() else { return };
+    let Some(at) = open_patch(&world, 9, 6) else {
+        return;
+    };
+    let house = spawn_house(&mut world, at);
+    let (spawn, click) = corner_approach(&world, house);
+    // The diagonal exterior tile of the same corner: block the direct diagonal
+    // step, leave both side tiles free so the kiss stays reachable around it.
+    let scale = world.scale();
+    let corner_tile = (
+        click.0.raw().div_euclid(scale),
+        click.1.raw().div_euclid(scale),
+    );
+    let wood = world.slot_of("wood").expect("a wood column");
+    let tree = EntityId(fresh_id(&world));
+    world
+        .submit_checked(Command::Spawn {
+            id: tree,
+            player: 0,
+            kind: EntityKind::Resource(wood),
+            unit: None,
+            position: (
+                Fixed::from_raw(corner_tile.0 * scale),
+                Fixed::from_raw(corner_tile.1 * scale),
+            ),
+            speed: Fixed::ZERO,
+            hp: 20,
+            amount: 10,
+        })
+        .expect("a tree can be placed");
+    world.step().expect("one tick");
+    assert!(
+        !world.tile_walkable(corner_tile.0 as u16, corner_tile.1 as u16),
+        "TREE the diagonal tile the walk must cross is still walkable: the pin would be vacuous",
+    );
+    let walker = spawn_unit(&mut world, "villager", spawn, "0.8");
+    let own = world.body_radius_of(walker);
+    world
+        .submit_checked(Command::WalkTo {
+            unit: walker,
+            to: (click.0, click.1),
+            target: Some(house),
+        })
+        .expect("a targeted corner walk past a tree");
+    let tick_rate = i64::from(world.tick_rate_hz().max(1));
+    let mut worst: i64 = 0;
+    for _ in 0..1_200 {
+        let (qx, qy) = raw_pos(&world, walker);
+        let cap = world
+            .entity(walker)
+            .map(|e| e.speed.raw() / tick_rate)
+            .unwrap_or(0);
+        world.step().expect("step");
+        let Some(entity) = world.entity(walker) else {
+            break;
+        };
+        let (ax, ay) = (entity.position.0.raw(), entity.position.1.raw());
+        let dist = (i128::from(ax - qx) * i128::from(ax - qx)
+            + i128::from(ay - qy) * i128::from(ay - qy))
+        .isqrt() as i64;
+        worst = worst.max(dist - cap);
+    }
+    assert!(
+        worst <= 0,
+        "JUMP the tree-corner walk exceeded its speed cap by {worst} raw"
+    );
+    assert_idle(&world, walker, "tree-blocked corner");
+    let dist = corner_dist(&world, walker, house);
+    assert!(
+        dist >= own,
+        "TREE CORNER the villager stopped {dist} raw off the corner against his own {own}: penetration past the pillow",
+    );
+}
+
+/// A ground click exactly on the grown boundary (touching, not inside) does
+/// not name the building - touching is clear, so the order stays a ground
+/// walk - while one raw deeper names it and arrives on the pillow. This pins
+/// the 1-raw retarget cliff as the game's own touching rule, not a fencepost.
+#[test]
+fn ground_click_on_the_grown_boundary_does_not_name_the_building() {
+    let Some(mut world) = seeded() else { return };
+    let Some(at) = open_patch(&world, 9, 6) else {
+        return;
+    };
+    let house = spawn_house(&mut world, at);
+    let mut xs: Vec<i64> = corners(&world, house).iter().map(|(x, _)| *x).collect();
+    let mut ys: Vec<i64> = corners(&world, house).iter().map(|(_, y)| *y).collect();
+    xs.sort_unstable();
+    ys.sort_unstable();
+    let (west, midy) = (xs[0], (ys[0] + ys[ys.len() - 1]) / 2);
+    let face_row = at.1 + 1;
+    let touching_walker = spawn_unit(&mut world, "villager", (at.0 - 4, face_row), "0.8");
+    let own = world.body_radius_of(touching_walker);
+    let touching = (Fixed::from_raw(west - own), Fixed::from_raw(midy));
+    world
+        .submit_checked(Command::WalkTo {
+            unit: touching_walker,
+            to: touching,
+            target: None,
+        })
+        .expect("a ground walk on the boundary");
+    let inside_walker = spawn_unit(&mut world, "villager", (at.0 - 4, face_row), "0.8");
+    let inside = (Fixed::from_raw(west - own + 1), Fixed::from_raw(midy));
+    world
+        .submit_checked(Command::WalkTo {
+            unit: inside_walker,
+            to: inside,
+            target: None,
+        })
+        .expect("a ground walk one raw inside");
+    world.step().expect("step");
+    world.step().expect("step");
+    let touching_target = world
+        .entity(touching_walker)
+        .and_then(|e| match e.task {
+            Task::Move { target, .. } => Some(target),
+            _ => None,
+        })
+        .flatten();
+    assert!(
+        touching_target.is_none(),
+        "BOUNDARY a click exactly on the grown face named {touching_target:?}: touching is clear, not inside",
+    );
+    let inside_target = world
+        .entity(inside_walker)
+        .and_then(|e| match e.task {
+            Task::Move { target, .. } => Some(target),
+            _ => None,
+        })
+        .flatten();
+    assert_eq!(
+        inside_target,
+        Some(house),
+        "BOUNDARY a click one raw inside the grown face stayed ground: the cliff is the naming rule",
+    );
+}
+
+/// A walk targeted at a *unit* keeps the box projection its arrival cut reads:
+/// the goal lands on the target body's grown face, not on a pillow arc. The
+/// pillow is Move-at-building only; projecting a unit goal onto an arc would
+/// aim somewhere the box cut never lands.
+#[test]
+fn a_walk_at_a_unit_projects_to_the_face_not_the_arc() {
+    let Some(mut world) = seeded() else { return };
+    let Some(at) = open_patch(&world, 9, 6) else {
+        return;
+    };
+    let face_row = at.1 + 1;
+    let standing = spawn_unit(&mut world, "villager", (at.0 + 2, face_row), "0.8");
+    let walker = spawn_unit(&mut world, "villager", (at.0 - 2, face_row), "0.8");
+    let (cx, cy) = raw_pos(&world, standing);
+    let half = world.body_radius_of(standing);
+    let reach = world.body_radius_of(walker);
+    // A corner-region click: 1000 raw past the target body's own corner on the
+    // diagonal - inside the grown box but off both faces, so the pillow reads
+    // arc while the box arrival the unit target keeps reads face.
+    let click = (
+        Fixed::from_raw(cx + half + 1_000),
+        Fixed::from_raw(cy + half + 1_000),
+    );
+    world
+        .submit_checked(Command::WalkTo {
+            unit: walker,
+            to: click,
+            target: Some(standing),
+        })
+        .expect("a walk at a unit");
+    world.step().expect("step");
+    let (goal, named) = world
+        .entity(walker)
+        .and_then(|e| match e.task {
+            Task::Move { to, target } => Some(((to.0.raw(), to.1.raw()), target)),
+            _ => None,
+        })
+        .expect("the walk is still a targeted Move");
+    assert_eq!(
+        named,
+        Some(standing),
+        "UNIT the walk stopped naming its unit"
+    );
+    let face = (cx + half + reach + 2, cy + half + 1_000);
+    assert!(
+        goal == face,
+        "UNIT the unit-targeted goal sits at {goal:?}, not on the grown face {face:?}: an arc goal the box cut never lands",
+    );
+    // And the walk still arrives: the `reaches()` deferral is wider than the
+    // pillow (it covers any advancing targeted walk), so pin that it does not
+    // strand the one non-pillow target a walk can name.
+    let tick_rate = i64::from(world.tick_rate_hz().max(1));
+    let mut worst: i64 = 0;
+    for _ in 0..1_200 {
+        if matches!(world.entity(walker).map(|e| &e.task), Some(Task::Idle)) {
+            break;
+        }
+        let (qx, qy) = raw_pos(&world, walker);
+        let cap = world
+            .entity(walker)
+            .map(|e| e.speed.raw() / tick_rate)
+            .unwrap_or(0);
+        world.step().expect("step");
+        let Some(entity) = world.entity(walker) else {
+            break;
+        };
+        let (ax, ay) = (entity.position.0.raw(), entity.position.1.raw());
+        let dist = (i128::from(ax - qx) * i128::from(ax - qx)
+            + i128::from(ay - qy) * i128::from(ay - qy))
+        .isqrt() as i64;
+        worst = worst.max(dist - cap);
+    }
+    assert!(
+        worst <= 0,
+        "JUMP the unit-targeted walk exceeded its speed cap by {worst} raw"
+    );
+    assert_idle(&world, walker, "unit-targeted face");
+}

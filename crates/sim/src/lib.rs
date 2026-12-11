@@ -4047,6 +4047,10 @@ impl World {
     /// corners. A click in a face slab pushes to the face offset; a click in a corner region pushes to the arc, so
     /// the route aims at the disc-tangent kiss instead of a box face. The old per-tile loop oscillated between two
     /// grown faces on a multi-tile footprint and returned a goal strictly inside the neighbour's grown box.
+    ///
+    /// The pillow is Move-at-building only: a walk naming a *unit* keeps the box projection (face slabs, no arcs),
+    /// because its arrival cut still reads the grown boxes - an arc goal would aim where the box cut never lands
+    /// (a corner-region click on a unit body projected 2829 raw off-face on the diagonal).
     pub(crate) fn push_out_of_target(
         &self,
         point: (Fixed, Fixed),
@@ -4063,20 +4067,32 @@ impl World {
         {
             return point;
         }
+        let pillow = self
+            .find(target)
+            .is_some_and(|thing| thing.kind == EntityKind::Building);
         // Nearest rounded-tile projection that stands clear of every grown box; ties break in tile order,
         // so two runs agree. The bounding-rect faces join the set: a click deep inside a multi-tile
         // footprint has no valid single-tile candidate (every face stands inside a neighbour's grown
         // box), and the union's own face is the answer the old loop hunted for.
         let mut candidates: Vec<(Fixed, Fixed)> = Vec::new();
         for (centre, half) in &boxes {
-            candidates.push(Self::rounded_project(point, *centre, *half, reach));
+            candidates.push(if pillow {
+                Self::rounded_project(point, *centre, *half, reach)
+            } else {
+                Self::face_project(point, *centre, *half, reach)
+            });
         }
         candidates.extend(Self::bounding_faces(point, &boxes, reach));
         let mut best: Option<(i128, Fixed, Fixed)> = None;
         for candidate in candidates {
-            if boxes.iter().any(|(other, other_half)| {
-                Self::strictly_inside_rounded(candidate, *other, *other_half, reach)
-            }) {
+            let inside = boxes.iter().any(|(other, other_half)| {
+                if pillow {
+                    Self::strictly_inside_rounded(candidate, *other, *other_half, reach)
+                } else {
+                    Self::strictly_inside_grown(candidate, *other, *other_half, reach)
+                }
+            });
+            if inside {
                 continue;
             }
             let key = (
