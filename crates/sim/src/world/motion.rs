@@ -344,8 +344,21 @@ impl World {
             if let Some(target) = self.find(id).and_then(Self::order_target)
                 && target != id
                 && let Some(entity) = self.find(id)
-                && let Some(contact) =
-                    self.target_contact(here, landing, target, self.body_radius(entity.unit))
+                && let Some(contact) = {
+                    // Unified touch B, Move-only: a walk at a building kisses its pillow - face or
+                    // rounded corner - while every other task keeps the box cut.
+                    let pillow = matches!(entity.task, Task::Move { .. })
+                        && self
+                            .find(target)
+                            .is_some_and(|thing| thing.kind == EntityKind::Building);
+                    self.target_contact(
+                        here,
+                        landing,
+                        target,
+                        self.body_radius(entity.unit),
+                        pillow,
+                    )
+                }
             {
                 here = contact;
                 why = StepDecision::WaitTarget;
@@ -602,6 +615,15 @@ impl World {
         }
         let own = self.body_radius(entity.unit);
         let target = Self::order_target(entity);
+        // Unified touch B, Move-only: a walk at a building touches its pillow - face or rounded corner -
+        // not its grown boxes, so rounding a box corner is a graze and only the disc-tangent kiss arrives.
+        let pillow = matches!(entity.task, Task::Move { .. })
+            && target.is_some_and(|thing| {
+                thing != id
+                    && self
+                        .find(thing)
+                        .is_some_and(|thing| thing.kind == EntityKind::Building)
+            });
         // **Who else the landing touches.** Scanned once, before the refusals below, so the target rule and the
         // goal rule read the same list the body loop would record: any live unit overlapping the landing, except the
         // mover himself and his moving mates (the path-ignore list). A body that has not moved since the route was
@@ -609,8 +631,14 @@ impl World {
         // on the contact point or the goal itself, and skipping it would walk the mover into his friend.
         // Nothing is recorded here; a refusal records its own crowd for the replan below, so a mere touch
         // does not buy a search.
-        let touches_target =
-            target.is_some_and(|thing| thing != id && self.body_touches(thing, landing, own));
+        let touches_target = target.is_some_and(|thing| {
+            thing != id
+                && (if pillow {
+                    self.pillow_touch(thing, landing, own)
+                } else {
+                    self.body_touches(thing, landing, own)
+                })
+        });
         // Only a walk that names another *unit* as its target reads the collision list this way. Gatherers,
         // builders and crowds pile onto their node, site or tile by design - holding every one of them at arm's
         // length the moment a friend touches the same spot would un-jam every crowd in the game - while a walk
@@ -737,10 +765,33 @@ impl World {
         // radius is half a tile still has to fit a lane one tile wide. P3 therefore lands with the plan/step agreement, and the
         // one-tile-gap fixture has to stay green through it.
         if let Some(ground) = self.ground.as_ref() {
-            let landing_depth =
-                ground.object_depth(self.scale, (landing.0.raw(), landing.1.raw()), own);
+            // Unified touch B, Move-only: the target building's own tiles read through the pillow -
+            // the outer corner squares are walkable advance, not penetration - while every other
+            // object keeps the box test, so a tree beside the house still refuses. Either ruler
+            // going deeper refuses the step.
+            let skip: Vec<(u16, u16)> = if pillow {
+                target
+                    .and_then(|thing| self.find(thing))
+                    .map(|thing| self.footprint_area(thing))
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let landing_depth = ground
+                .object_depth_skipping(self.scale, (landing.0.raw(), landing.1.raw()), own, &skip)
+                .max(if pillow {
+                    target.map_or(0, |thing| self.pillow_depth(thing, landing, own))
+                } else {
+                    0
+                });
             if landing_depth > 0 {
-                let here_depth = ground.object_depth(self.scale, (here.0.raw(), here.1.raw()), own);
+                let here_depth = ground
+                    .object_depth_skipping(self.scale, (here.0.raw(), here.1.raw()), own, &skip)
+                    .max(if pillow {
+                        target.map_or(0, |thing| self.pillow_depth(thing, here, own))
+                    } else {
+                        0
+                    });
                 if landing_depth > here_depth {
                     return Some(StepDecision::WaitGround);
                 }

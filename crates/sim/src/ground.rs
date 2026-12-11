@@ -197,7 +197,16 @@ impl Ground {
     /// 2,000 ticks. So the step asks the game's question of the *change* - a step may not take a body **deeper** into an object
     /// it already touches - which is identical wherever a body starts outside one, and lets a body that starts inside walk
     /// out.
-    pub(crate) fn object_depth(&self, scale: i64, point: (i64, i64), reach: i64) -> i64 {
+    /// The box depth, blind to the `skip` tiles: the target building's own footprint when its
+    /// walker reads it through the pillow instead, so its tiles neither refuse nor shelter the step.
+    /// Every other object counts exactly as before. An empty skip is the game's own query.
+    pub(crate) fn object_depth_skipping(
+        &self,
+        scale: i64,
+        point: (i64, i64),
+        reach: i64,
+        skip: &[(u16, u16)],
+    ) -> i64 {
         debug_assert!(
             reach <= scale / 2,
             "a body wider than half a tile cannot be tested against a three-by-three neighbourhood: reach {reach}, scale {scale}"
@@ -210,6 +219,9 @@ impl Ground {
                 let (Ok(x), Ok(y)) = (u16::try_from(tx + dx), u16::try_from(ty + dy)) else {
                     continue;
                 };
+                if skip.contains(&(x, y)) {
+                    continue;
+                }
                 if !self.occupied(x, y) {
                     continue;
                 }

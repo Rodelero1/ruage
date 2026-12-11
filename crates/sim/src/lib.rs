@@ -3778,6 +3778,10 @@ impl World {
     /// ends. So the step is **cut at the face** - *"Setting position to exact waypoint"* - which is also the number the owner's
     /// saves measure: `0.70` from a tile's centre is exactly `0.5 + 0.2`, the body's radius against the border.
     ///
+    /// `pillow` is unified touch B, Move-only: the keep-out is each solid tile grown by the mover's radius with
+    /// quarter-circle corners, so a corner approach kisses the arc (disc-tangent) instead of stopping a box-corner
+    /// short. Face entries cut exactly where they always did. Every other task keeps the box cut.
+    ///
     /// `None` when the step would not end inside any of the target's solid boxes - a builder walking onto a farm plot or an
     /// untouched foundation is not touching anything, because nothing there is solid.
     pub(crate) fn target_contact(
@@ -3786,37 +3790,200 @@ impl World {
         landing: (Fixed, Fixed),
         target: EntityId,
         reach: i64,
+        pillow: bool,
     ) -> Option<(Fixed, Fixed)> {
-        let (x0, y0) = (here.0.raw(), here.1.raw());
-        let (dx, dy) = (landing.0.raw() - x0, landing.1.raw() - y0);
-        let mut best: Option<(i64, i64)> = None;
+        let mut best: Option<((i64, i64), (i64, i64))> = None;
         for (centre, half) in self.solid_boxes(target) {
-            let Some(entry) = Self::entry_parameter(here, landing, centre, half, reach) else {
+            let Some((entry, contact)) = (if pillow {
+                Self::rounded_entry(here, landing, centre, half, reach)
+            } else {
+                Self::entry_parameter(here, landing, centre, half, reach)
+                    .map(|entry| (entry, Self::apply_entry(here, landing, entry)))
+            }) else {
                 continue;
             };
             // The **earliest** entry wins: the step stops at the first face it meets, not the deepest one.
             let sooner = match best {
                 None => true,
-                Some((bn, bd)) => {
+                Some(((bn, bd), _)) => {
                     i128::from(entry.0) * i128::from(bd) < i128::from(bn) * i128::from(entry.1)
                 }
             };
             if sooner {
-                best = Some(entry);
+                best = Some((entry, contact));
             }
         }
-        let (tn, td) = best?;
+        let ((tn, td), (cx, cy)) = best?;
         if tn <= 0 || td <= 0 {
             return Some(here);
         }
-        // Rounded **towards where the step started**, so the body comes to rest on the face and not a raw unit past it.
+        Some((Fixed::from_raw(cx), Fixed::from_raw(cy)))
+    }
+
+    /// The contact point for a box entry fraction: rounded **towards where the step started**, so the body comes to
+    /// rest on the face and not a raw unit past it.
+    fn apply_entry(here: (Fixed, Fixed), landing: (Fixed, Fixed), entry: (i64, i64)) -> (i64, i64) {
+        let (x0, y0) = (here.0.raw(), here.1.raw());
+        let (dx, dy) = (landing.0.raw() - x0, landing.1.raw() - y0);
+        let (tn, td) = entry;
         let along = |delta: i64| -> i64 {
             i64::try_from(i128::from(delta) * i128::from(tn) / i128::from(td)).unwrap_or(0)
         };
-        Some((
-            Fixed::from_raw(x0 + along(dx)),
-            Fixed::from_raw(y0 + along(dy)),
-        ))
+        (x0 + along(dx), y0 + along(dy))
+    }
+
+    /// Entry into one tile's **rounded** box (unified touch B): the tile square grown by `reach` with quarter-circle
+    /// corners of radius `reach`. Returns the entry fraction (for the earliest-wins ranking) and the contact point.
+    /// Face-slab entries cut exactly where the box cut always did; corner-region entries cut on the arc, rounded
+    /// outward and netted clear, so the kiss never reads as penetration to `object_depth` or the D176 wall pin.
+    fn rounded_entry(
+        here: (Fixed, Fixed),
+        landing: (Fixed, Fixed),
+        centre: (Fixed, Fixed),
+        half: (i64, i64),
+        reach: i64,
+    ) -> Option<((i64, i64), (i64, i64))> {
+        if reach <= 0 {
+            return Self::entry_parameter(here, landing, centre, half, reach)
+                .map(|entry| (entry, Self::apply_entry(here, landing, entry)));
+        }
+        if !Self::strictly_inside_grown(landing, centre, half, reach) {
+            return None;
+        }
+        let (x0, y0) = (here.0.raw(), here.1.raw());
+        let (cx, cy) = (centre.0.raw(), centre.1.raw());
+        let (hx, hy) = (half.0 + reach, half.1 + reach);
+        let (left, right) = (cx - hx, cx + hx);
+        let (top, bottom) = (cy - hy, cy + hy);
+        if Self::strictly_inside_rounded(here, centre, half, reach) {
+            // Standing inside the keep-out itself: arrival where standing, as the box cut answers it.
+            return Some(((0, 1), (x0, y0)));
+        }
+        // Standing on the grown boundary or in its corner squares is not standing inside: the step
+        // heads somewhere, and the arc crossing below - not the zero fraction - answers it. A zero
+        // box fraction only arrives through the face arm, where touching already arrives.
+        let (x1, y1) = (landing.0.raw(), landing.1.raw());
+        let (dx, dy) = (x1 - x0, y1 - y0);
+        // The box entry, as `entry_parameter` answers it - and which face it enters through.
+        let axis = |from: i64, delta: i64, near: i64, far: i64| -> (i64, i64) {
+            if delta > 0 && from <= near {
+                (near - from, delta)
+            } else if delta < 0 && from >= far {
+                (from - far, -delta)
+            } else {
+                (0, 1)
+            }
+        };
+        let (txn, txd) = axis(x0, dx, left, right);
+        let (tyn, tyd) = axis(y0, dy, top, bottom);
+        let x_face = i128::from(tyn) * i128::from(txd) <= i128::from(txn) * i128::from(tyd);
+        let (tn, td) = if x_face { (txn, txd) } else { (tyn, tyd) };
+        // The entry point, for the face-slab test below. Truncation here only picks face vs arc.
+        let (ex, ey) = Self::apply_entry(here, landing, (tn, td));
+        // Face slab: the entry sits within the tile square's own span on the cross axis. Otherwise the
+        // entry is past the tile's own corner, and the arc around that corner answers, not the face.
+        let (sx, sy) = (half.0, half.1);
+        let corner = if x_face {
+            let kx = if dx > 0 { cx - sx } else { cx + sx };
+            if ey < cy - sy {
+                Some((kx, cy - sy))
+            } else if ey > cy + sy {
+                Some((kx, cy + sy))
+            } else {
+                None
+            }
+        } else {
+            let ky = if dy > 0 { cy - sy } else { cy + sy };
+            if ex < cx - sx {
+                Some((cx - sx, ky))
+            } else if ex > cx + sx {
+                Some((cx + sx, ky))
+            } else {
+                None
+            }
+        };
+        let Some((kx, ky)) = corner else {
+            return Some(((tn, td), Self::apply_entry(here, landing, (tn, td))));
+        };
+        // The arc around the tile's own corner: the smallest root is the entry. Pulled two sqrt-raw
+        // toward the start and rounded toward it per axis, so the contact touches rather than penetrates;
+        // the net below proves it.
+        let (wx, wy) = (x0 - kx, y0 - ky);
+        let a = i128::from(dx) * i128::from(dx) + i128::from(dy) * i128::from(dy);
+        if a <= 0 {
+            return Some(((tn, td), Self::apply_entry(here, landing, (tn, td))));
+        }
+        let b = i128::from(wx) * i128::from(dx) + i128::from(wy) * i128::from(dy);
+        let c = i128::from(wx) * i128::from(wx) + i128::from(wy) * i128::from(wy)
+            - i128::from(reach) * i128::from(reach);
+        let discriminant = b * b - a * c;
+        if discriminant < 0 {
+            return Some(((tn, td), Self::apply_entry(here, landing, (tn, td))));
+        }
+        let root = discriminant.isqrt().saturating_sub(2);
+        let (num, den) = (-b - root, a);
+        if num < 0 || num > den {
+            // No arc crossing on this step: the walk either grazes the corner square or the arc
+            // sits past the landing. Grazing the outer square is a taken step, not an arrival -
+            // the depth test below judges the landing on the pillow - while a landing inside the
+            // keep-out falls back to the box face rather than stalling on it.
+            if Self::strictly_inside_rounded(landing, centre, half, reach) {
+                return Some(((tn, td), Self::apply_entry(here, landing, (tn, td))));
+            }
+            return None;
+        }
+        // The fraction fits `i64` wherever the map does; a number the map cannot hold falls back
+        // to the box cut rather than refusing the step.
+        let (Ok(num), Ok(den)) = (i64::try_from(num), i64::try_from(den)) else {
+            return Some(((tn, td), Self::apply_entry(here, landing, (tn, td))));
+        };
+        let toward_here = |from: i64, delta: i64| -> i64 {
+            let scaled = i128::from(delta) * i128::from(num);
+            let den128 = i128::from(den);
+            if delta >= 0 {
+                from + scaled.div_euclid(den128) as i64
+            } else {
+                from - (-scaled).div_euclid(den128) as i64
+            }
+        };
+        let contact = (toward_here(x0, dx), toward_here(y0, dy));
+        // The net: rounding may still sit the contact a raw inside the arc. Push radially out to
+        // touching-or-clear, so the kiss never violates the D176 floor.
+        let contact = Self::clear_rounded(contact, centre, half, reach)
+            .unwrap_or_else(|| Self::apply_entry(here, landing, (tn, td)));
+        // Ordering across tiles reads the arc fraction; the caller cross-multiplies fractions.
+        Some(((num, den), contact))
+    }
+
+    /// Push a point radially clear of one tile's rounded box when rounding sat it inside: the contact
+    /// ends touching-or-outside, never penetrating. `None` only for the degenerate centre-on-corner stand.
+    fn clear_rounded(
+        point: (i64, i64),
+        centre: (Fixed, Fixed),
+        half: (i64, i64),
+        reach: i64,
+    ) -> Option<(i64, i64)> {
+        let (cx, cy) = (centre.0.raw(), centre.1.raw());
+        let (qx, qy) = (
+            point.0.clamp(cx - half.0, cx + half.0),
+            point.1.clamp(cy - half.1, cy + half.1),
+        );
+        let (dx, dy) = (point.0 - qx, point.1 - qy);
+        let squared = i128::from(dx) * i128::from(dx) + i128::from(dy) * i128::from(dy);
+        if squared >= i128::from(reach) * i128::from(reach) {
+            return Some(point);
+        }
+        let len = squared.isqrt().max(1);
+        if dx == 0 && dy == 0 {
+            return None;
+        }
+        let out = |delta: i64| -> i64 {
+            let magnitude = i128::from(reach + 1) * i128::from(delta.abs());
+            i64::try_from((magnitude + len - 1) / len * i128::from(delta.signum()))
+                .unwrap_or(delta.signum() * (reach + 1))
+        };
+        // Ceiled to at least `reach + 1` out: clear by construction, a raw beyond touching.
+        Some((qx + out(dx), qy + out(dy)))
     }
 
     /// **When a step enters a box grown by the mover's radius, as a fraction of the step.** `None` when it does not end inside
@@ -3870,53 +4037,334 @@ impl World {
         })
     }
 
-    /// **The nearest point a body fits outside a thing's solid part** (D286): where a click *on* a building becomes a place
-    /// to stand. The order still names the building, so the walk ends on contact - this only stops the route aiming at a point
-    /// inside a wall, which no legal step can reach. A thing with nothing solid (a farm, an untouched foundation) leaves the
-    /// point exactly where it was, because that is ground a body may stand on.
+    /// **The nearest point a body fits outside a thing's solid part** (D286, unified touch B): where a click
+    /// *on* a building becomes a place to stand. The order still names the building, so the walk ends on contact -
+    /// this only stops the route aiming at a point inside a wall, which no legal step can reach. A thing with
+    /// nothing solid (a farm, an untouched foundation) leaves the point exactly where it was, because that is
+    /// ground a body may stand on.
+    ///
+    /// The keep-out is the union's **pillow**: each solid tile grown by the mover's radius with quarter-circle
+    /// corners. A click in a face slab pushes to the face offset; a click in a corner region pushes to the arc, so
+    /// the route aims at the disc-tangent kiss instead of a box face. The old per-tile loop oscillated between two
+    /// grown faces on a multi-tile footprint and returned a goal strictly inside the neighbour's grown box.
     pub(crate) fn push_out_of_target(
         &self,
         point: (Fixed, Fixed),
         reach: i64,
         target: EntityId,
     ) -> (Fixed, Fixed) {
-        let mut point = point;
-        // **Until it is clear of every tile of the thing** (D286): pushing out of one tile's box can land inside a neighbour's
-        // - a click in the middle of a two-tile wall is pushed to a face that is still inside its other half - so the pass
-        // repeats until the point stops moving. It converges: each push leaves the union further out.
-        for _ in 0..8 {
-            let before = point;
-            for (centre, half) in self.solid_boxes(target) {
-                let (left, right) = (
-                    centre.0.raw() - half.0 - reach,
-                    centre.0.raw() + half.0 + reach,
-                );
-                let (top, bottom) = (
-                    centre.1.raw() - half.1 - reach,
-                    centre.1.raw() + half.1 + reach,
-                );
-                let (x, y) = (point.0.raw(), point.1.raw());
-                if x <= left || x >= right || y <= top || y >= bottom {
-                    continue;
-                }
-                let (to_left, to_right, to_top, to_bottom) =
-                    (x - left, right - x, y - top, bottom - y);
-                let nearest = to_left.min(to_right).min(to_top).min(to_bottom);
-                point = if nearest == to_left {
-                    (Fixed::from_raw(left), point.1)
-                } else if nearest == to_right {
-                    (Fixed::from_raw(right), point.1)
-                } else if nearest == to_top {
-                    (point.0, Fixed::from_raw(top))
-                } else {
-                    (point.0, Fixed::from_raw(bottom))
-                };
+        let boxes = self.solid_boxes(target);
+        if boxes.is_empty() {
+            return point;
+        }
+        if !boxes
+            .iter()
+            .any(|(centre, half)| Self::strictly_inside_grown(point, *centre, *half, reach))
+        {
+            return point;
+        }
+        // Nearest rounded-tile projection that stands clear of every grown box; ties break in tile order,
+        // so two runs agree. The bounding-rect faces join the set: a click deep inside a multi-tile
+        // footprint has no valid single-tile candidate (every face stands inside a neighbour's grown
+        // box), and the union's own face is the answer the old loop hunted for.
+        let mut candidates: Vec<(Fixed, Fixed)> = Vec::new();
+        for (centre, half) in &boxes {
+            candidates.push(Self::rounded_project(point, *centre, *half, reach));
+        }
+        candidates.extend(Self::bounding_faces(point, &boxes, reach));
+        let mut best: Option<(i128, Fixed, Fixed)> = None;
+        for candidate in candidates {
+            if boxes.iter().any(|(other, other_half)| {
+                Self::strictly_inside_rounded(candidate, *other, *other_half, reach)
+            }) {
+                continue;
             }
-            if point == before {
-                break;
+            let key = (
+                Self::dist_sq(point, candidate),
+                candidate.0.raw(),
+                candidate.1.raw(),
+            );
+            if best.is_none_or(|held| (key.0, key.1, key.2) < (held.0, held.1.raw(), held.2.raw()))
+            {
+                best = Some((key.0, candidate.0, candidate.1));
             }
         }
-        point
+        if let Some((_, x, y)) = best {
+            return (x, y);
+        }
+        // Deep inside: every face stands inside a neighbour's grown box. Any face is a legal aim - the
+        // arrival cut lands the kiss - so the nearest face wins, tile order breaking ties.
+        let mut fallback: Option<(i128, (Fixed, Fixed))> = None;
+        for (centre, half) in &boxes {
+            let candidate = Self::face_project(point, *centre, *half, reach);
+            let key = Self::dist_sq(point, candidate);
+            if fallback.is_none_or(|held| key < held.0) {
+                fallback = Some((key, candidate));
+            }
+        }
+        fallback.map_or(point, |(_, candidate)| candidate)
+    }
+
+    /// Whether `point` stands strictly inside a tile's grown box: the game's collision (`FUN_00840830`
+    /// counts touching), so touching the face is clear and only penetration projects.
+    fn strictly_inside_grown(
+        point: (Fixed, Fixed),
+        centre: (Fixed, Fixed),
+        half: (i64, i64),
+        reach: i64,
+    ) -> bool {
+        let (x, y) = (point.0.raw(), point.1.raw());
+        x > centre.0.raw() - half.0 - reach
+            && x < centre.0.raw() + half.0 + reach
+            && y > centre.1.raw() - half.1 - reach
+            && y < centre.1.raw() + half.1 + reach
+    }
+
+    /// The union's own faces: the bounding rect of every solid tile square, grown by `reach` and
+    /// nudged clear. Left, right, top, bottom - the face_project tie order - so a deep click's nearest
+    /// union face wins deterministically.
+    #[allow(clippy::type_complexity)]
+    fn bounding_faces(
+        point: (Fixed, Fixed),
+        boxes: &[((Fixed, Fixed), (i64, i64))],
+        reach: i64,
+    ) -> [(Fixed, Fixed); 4] {
+        let (mut min_x, mut max_x) = (i64::MAX, i64::MIN);
+        let (mut min_y, mut max_y) = (i64::MAX, i64::MIN);
+        for (centre, half) in boxes {
+            min_x = min_x.min(centre.0.raw() - half.0);
+            max_x = max_x.max(centre.0.raw() + half.0);
+            min_y = min_y.min(centre.1.raw() - half.1);
+            max_y = max_y.max(centre.1.raw() + half.1);
+        }
+        let (x, y) = (point.0.raw(), point.1.raw());
+        let nudge = 2 * reach.signum().max(0);
+        [
+            (
+                Fixed::from_raw(min_x - reach - nudge),
+                Fixed::from_raw(y.clamp(min_y, max_y)),
+            ),
+            (
+                Fixed::from_raw(max_x + reach + nudge),
+                Fixed::from_raw(y.clamp(min_y, max_y)),
+            ),
+            (
+                Fixed::from_raw(x.clamp(min_x, max_x)),
+                Fixed::from_raw(min_y - reach - nudge),
+            ),
+            (
+                Fixed::from_raw(x.clamp(min_x, max_x)),
+                Fixed::from_raw(max_y + reach + nudge),
+            ),
+        ]
+    }
+
+    /// Squared distance between two points, as the projection ranking reads it.
+    fn dist_sq(a: (Fixed, Fixed), b: (Fixed, Fixed)) -> i128 {
+        let dx = i128::from(a.0.raw() - b.0.raw());
+        let dy = i128::from(a.1.raw() - b.1.raw());
+        dx * dx + dy * dy
+    }
+
+    /// The nearest point on one tile's grown box faces: the deep-inside fallback, and the face half of
+    /// the rounded projection. Ties break left, right, top, bottom - the old loop's own order. Nudged two
+    /// raw clear so the route aims outside the box it must not enter; the arrival cut still lands the kiss.
+    fn face_project(
+        point: (Fixed, Fixed),
+        centre: (Fixed, Fixed),
+        half: (i64, i64),
+        reach: i64,
+    ) -> (Fixed, Fixed) {
+        let nudge = 2 * reach.signum().max(0);
+        let (left, right) = (
+            centre.0.raw() - half.0 - reach - nudge,
+            centre.0.raw() + half.0 + reach + nudge,
+        );
+        let (top, bottom) = (
+            centre.1.raw() - half.1 - reach - nudge,
+            centre.1.raw() + half.1 + reach + nudge,
+        );
+        let (x, y) = (point.0.raw(), point.1.raw());
+        let (to_left, to_right, to_top, to_bottom) = (x - left, right - x, y - top, bottom - y);
+        let nearest = to_left.min(to_right).min(to_top).min(to_bottom);
+        if nearest == to_left {
+            (Fixed::from_raw(left), point.1)
+        } else if nearest == to_right {
+            (Fixed::from_raw(right), point.1)
+        } else if nearest == to_top {
+            (point.0, Fixed::from_raw(top))
+        } else {
+            (point.0, Fixed::from_raw(bottom))
+        }
+    }
+
+    /// The arc around a tile-square corner through the click's own direction, ceiled outward so the goal
+    /// touches rather than penetrates. `(qx, qy)` is the corner; `(dx, dy)` the click off it, both nonzero.
+    fn arc_project(qx: i64, qy: i64, dx: i64, dy: i64, reach: i64) -> (Fixed, Fixed) {
+        let len = (i128::from(dx) * i128::from(dx) + i128::from(dy) * i128::from(dy))
+            .isqrt()
+            .max(1);
+        let component = |delta: i64| -> i64 {
+            let magnitude = i128::from(reach) * i128::from(delta.abs());
+            i64::try_from((magnitude + len - 1) / len * i128::from(delta.signum()))
+                .unwrap_or(delta.signum() * reach)
+        };
+        (
+            Fixed::from_raw(qx + component(dx)),
+            Fixed::from_raw(qy + component(dy)),
+        )
+    }
+
+    /// The nearest point on one tile's **rounded** box: the tile square grown by `reach` with quarter-circle
+    /// corners of radius `reach`. Face slab → the face offset; corner region → the arc around the tile's corner;
+    /// deep inside → the nearest of the four faces and the four arcs. Everything is rounded **outward** (ceiled)
+    /// so the answer stands clear of the grown box - a rounded-in goal would read as penetration to the step
+    /// (`object_depth`) and to the D176 wall pin. A zero or negative reach has no arc.
+    fn rounded_project(
+        point: (Fixed, Fixed),
+        centre: (Fixed, Fixed),
+        half: (i64, i64),
+        reach: i64,
+    ) -> (Fixed, Fixed) {
+        if reach <= 0 {
+            return Self::face_project(point, centre, half, reach);
+        }
+        let (cx, cy) = (centre.0.raw(), centre.1.raw());
+        // The tile square itself, ungrown: the face slabs and corner squares meet on its boundary.
+        let (qx, qy) = (
+            point.0.raw().clamp(cx - half.0, cx + half.0),
+            point.1.raw().clamp(cy - half.1, cy + half.1),
+        );
+        let (x, y) = (point.0.raw(), point.1.raw());
+        if qx != x || qy != y {
+            let (dx, dy) = (x - qx, y - qy);
+            if dx == 0 {
+                return (point.0, Fixed::from_raw(qy + dy.signum() * reach));
+            }
+            if dy == 0 {
+                return (Fixed::from_raw(qx + dx.signum() * reach), point.1);
+            }
+            return Self::arc_project(qx, qy, dx, dy, reach);
+        }
+        // Deep inside the tile square: the nearest rounded boundary in the click's own direction is a
+        // face or an arc. Faces first, in the old tie order, then the arcs corner by corner.
+        let mut best: Option<(i128, (Fixed, Fixed))> = None;
+        let mut offer = |candidate: (Fixed, Fixed)| {
+            let key = Self::dist_sq(point, candidate);
+            if best.is_none_or(|held| key < held.0) {
+                best = Some((key, candidate));
+            }
+        };
+        offer(Self::face_project(point, centre, half, reach));
+        for (kx, ky) in [
+            (cx - half.0, cy - half.1),
+            (cx + half.0, cy - half.1),
+            (cx - half.0, cy + half.1),
+            (cx + half.0, cy + half.1),
+        ] {
+            let (dx, dy) = (x - kx, y - ky);
+            if dx == 0 || dy == 0 {
+                continue;
+            }
+            offer(Self::arc_project(kx, ky, dx, dy, reach));
+        }
+        best.map_or(point, |(_, candidate)| candidate)
+    }
+
+    /// **The building whose grown solid part holds this point**, if any: a ground click on a building is an
+    /// order about the building (unified touch B), so the walk names it and arrives on its pillow like a
+    /// targeted click. Ranks by the footprint gap, ties by entity order - deterministic. Yard tiles are
+    /// walkable and outside every grown box, so a click in the yard is still a click on the ground.
+    pub(crate) fn building_under(&self, point: (Fixed, Fixed), reach: i64) -> Option<EntityId> {
+        let mut best: Option<(i64, EntityId)> = None;
+        for entity in &self.entities {
+            if entity.kind != EntityKind::Building {
+                continue;
+            }
+            let holds = self
+                .solid_boxes(entity.id)
+                .iter()
+                .any(|(centre, half)| Self::strictly_inside_grown(point, *centre, *half, reach));
+            if !holds {
+                continue;
+            }
+            let gap = self
+                .wall_gap(entity, (point.0, point.1))
+                .unwrap_or(i64::MAX);
+            if best.is_none_or(|held| gap < held.0) {
+                best = Some((gap, entity.id));
+            }
+        }
+        best.map(|(_, id)| id)
+    }
+
+    /// Whether `point` stands strictly inside one tile's **rounded** box: closer than `reach` to the
+    /// tile square. The projection's validity filter: an arc goal touches its own tile's rounded box by
+    /// construction, and judging it against the grown box would refuse every corner kiss.
+    fn strictly_inside_rounded(
+        point: (Fixed, Fixed),
+        centre: (Fixed, Fixed),
+        half: (i64, i64),
+        reach: i64,
+    ) -> bool {
+        let qx = point
+            .0
+            .raw()
+            .clamp(centre.0.raw() - half.0, centre.0.raw() + half.0);
+        let qy = point
+            .1
+            .raw()
+            .clamp(centre.1.raw() - half.1, centre.1.raw() + half.1);
+        let dx = i128::from(point.0.raw() - qx);
+        let dy = i128::from(point.1.raw() - qy);
+        dx * dx + dy * dy < i128::from(reach) * i128::from(reach)
+    }
+
+    /// **How deep a point stands inside a building's pillow**, in raw units (unified touch B): zero
+    /// when touching-or-clear, positive inside. The box `object_depth` reads the grown corner squares
+    /// as solid; the pillow reads the band outside the arc as clear, so a walk advances through it to
+    /// the kiss instead of stalling at the grown boundary. Move-at-building only; every other object
+    /// keeps the box test via the skipping call below.
+    pub(crate) fn pillow_depth(&self, id: EntityId, point: (Fixed, Fixed), reach: i64) -> i64 {
+        self.solid_boxes(id)
+            .iter()
+            .map(|(centre, half)| {
+                let qx = point
+                    .0
+                    .raw()
+                    .clamp(centre.0.raw() - half.0, centre.0.raw() + half.0);
+                let qy = point
+                    .1
+                    .raw()
+                    .clamp(centre.1.raw() - half.1, centre.1.raw() + half.1);
+                let dx = i128::from(point.0.raw() - qx);
+                let dy = i128::from(point.1.raw() - qy);
+                let dist = (dx * dx + dy * dy).isqrt();
+                i64::try_from(i128::from(reach) - dist)
+                    .unwrap_or(i64::MAX)
+                    .max(0)
+            })
+            .max()
+            .unwrap_or(0)
+    }
+
+    /// **Whether a landing touches a building's pillow** (unified touch B): the distance from the point
+    /// to the union's solid tiles against the mover's own radius. Grazing a grown box corner is not a touch -
+    /// only the disc-tangent kiss is - so a walk rounds the corner instead of arriving on it.
+    pub(crate) fn pillow_touch(&self, id: EntityId, point: (Fixed, Fixed), reach: i64) -> bool {
+        self.solid_boxes(id).iter().any(|(centre, half)| {
+            let qx = point
+                .0
+                .raw()
+                .clamp(centre.0.raw() - half.0, centre.0.raw() + half.0);
+            let qy = point
+                .1
+                .raw()
+                .clamp(centre.1.raw() - half.1, centre.1.raw() + half.1);
+            let dx = i128::from(point.0.raw() - qx);
+            let dy = i128::from(point.1.raw() - qy);
+            dx * dx + dy * dy <= i128::from(reach) * i128::from(reach)
+        })
     }
 
     /// **The game's distance between two bodies: the gap between their boxes** (D285). `func_002690E0`

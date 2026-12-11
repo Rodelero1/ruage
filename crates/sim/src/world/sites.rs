@@ -704,12 +704,28 @@ impl World {
         // **A click on a thing is an order about the thing** (D286): the goal becomes the nearest point outside its box, so
         // the route aims at the thing and no legal step has to enter it. A click on the ground keeps D134's answer - the
         // nearest place the body can stand.
+        // **A ground click on a building names it** (unified touch B, Move-only): the point sits inside the grown solid
+        // part, so the order is about the building and the walk arrives on its pillow - face or rounded corner - like a
+        // targeted click. Fighting orders never take this arm: an attack-move at a wall walks its ground goal.
+        let mut target = target;
         let to = match target {
             Some(thing) => {
                 let reach = self
                     .find(unit)
                     .map_or(0, |entity| self.body_radius(entity.unit));
                 self.push_out_of_target(to, reach, thing)
+            }
+            None if !fighting => {
+                let reach = self
+                    .find(unit)
+                    .map_or(0, |entity| self.body_radius(entity.unit));
+                match self.building_under(to, reach) {
+                    Some(thing) => {
+                        target = Some(thing);
+                        self.push_out_of_target(to, reach, thing)
+                    }
+                    None => self.walk_goal(unit, from, to)?,
+                }
             }
             None => self.walk_goal(unit, from, to)?,
         };

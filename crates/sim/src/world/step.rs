@@ -1890,7 +1890,7 @@ impl World {
                 }
                 // Inside a building: no movement, no work, and no cooldown runs - a sheltered unit is
                 // simply not on the map.
-                Task::Move { to, .. } => {
+                Task::Move { to, target } => {
                     let delta = entity.speed.div_exact(tick_rate).map_err(|err| {
                         SimError::Displacement {
                             id: entity.id,
@@ -1910,8 +1910,19 @@ impl World {
                     // (`docs/archive/research/gather-seating-evidence.md`) and its press depth is unbounded because the separation it computes is
                     // discarded (`docs/archive/research/press-depth-evidence.md`, D290) - so a walk that cannot arrive stands, its route intact,
                     // until the player re-tasks.
+                    // **A targeted walk finishes on the touch, not a step early** (unified touch B). `reaches`
+                    // fires within one step of the goal, but the step it excuses is the one that lands the kiss -
+                    // and the order ends before the movement pass, so the landing loses its Move context and the
+                    // box test refuses it (measured: a corner kiss stranded 55 raw short). A walk that is still
+                    // advancing - ground to cover and its last tick taken - keeps walking; the touch and the cut
+                    // own its arrival. Anything else (on the goal, or refused and standing) finishes here.
                     if reaches(entity.position, to, delta.raw()) {
-                        work.finished.push(entity.id);
+                        let advancing = target.is_some()
+                            && entity.position != to
+                            && self.stalled.get(&entity.id).copied().unwrap_or(0) == 0;
+                        if !advancing {
+                            work.finished.push(entity.id);
+                        }
                     }
                     (Fixed::from_raw(dx), Fixed::from_raw(dy))
                 }
