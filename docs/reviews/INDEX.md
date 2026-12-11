@@ -2,9 +2,14 @@
 
 # Review notes
 
-**395 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**397 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
+
+## 2026-12-11 (2)
+
+- **Review — target-less goal floor, restated as stand-vs-arrive (2026-12-11)** — `2026-12-11-move-goal-floor.md` · Test-only slice + compact refresh. No production lines touched.
+- **2026-12-11 — ADR 0027 amendment: no jumps, walked ring seating (placement removed)** — `2026-12-11-no-jump-walked-ring.md` · Amendment 2026-12-11 to the signed 2026-12-10 record: Rule 2 placement is the jump license and is
 
 ## 2026-12-10 (1)
 

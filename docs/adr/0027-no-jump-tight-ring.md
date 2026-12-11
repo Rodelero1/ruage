@@ -1,21 +1,23 @@
-# ADR 0027: no single-tick jump over a standing body; the stood queue gets seated (signed 2026-12-10)
+# ADR 0027: no jumps, walked ring seating (signed 2026-12-10, amended 2026-12-11)
 
 - **U-row alias:** U39.
-- **Status:** Signed 2026-12-10. Landing `ced5463` (no-jump guard + stood-queue seats + one rhythm + carrier guard, plus the U40 scoped wall pin below).
+- **Status:** Signed 2026-12-10. Landing `ced5463` (no-jump guard + stood-queue seats + one rhythm + carrier guard, plus the U40 scoped wall pin below). Amendment 2026-12-11: placement removed; seats are walked walk-goals on a continuous ring. No production lines change with this record edit; the code slice lands separately test-first.
+
+**Amendment 2026-12-11:** Rule 2 placement is the jump license and is deleted. No `entity.position` write answers an arrival. A seat is a walk goal carried by the route over the coming ticks, never a one-tick teleport. The old walked-seat 0-vs-601 number does not save the placement; it is void and is re-measured on this tree.
 
 ## Context
 
-Two halves of one defect. A walked meeting ends with the winner stepping through the stopped loser once a fresh-stamp re-plan calls him past, and an arrival at a crowded node is applied as a position write after the movement pass - a teleport of arbitrary length, with the seat's own checks refusing held bodies and blocked tiles but never the path across the face. The window at seed 7 shows the scatter in the unseated tail: the seated ring itself sits at the grown face (box-gap 0.69-0.74 against the 0.70 expectation). The research behind this record pairs the two answers the games pair: a small measured inset on the contact predicate, plus face-adjacency seating that refuses held bodies and blocked tiles.
+Two halves of one defect. A walked meeting ends with the winner stepping through the stopped loser once a fresh-stamp re-plan calls him past, and an arrival at a crowded node is applied as a position write after the movement pass - a teleport of arbitrary length, with the seat's own checks refusing held bodies and blocked tiles but never the path across the face. The seat-7 probe shows the license: a seated man covers 2,896 raw in the seat tick against an 800 step. The window at seed 7 shows the scatter in the unseated tail: the seated ring itself sits at the grown face (box-gap 0.69-0.74 against the 0.70 expectation). The research behind this record pairs the two answers the games pair: a small measured inset on the contact predicate, plus stand-next-to-each-other seating that refuses held bodies and blocked tiles.
 
-Two shapes were tried for the seat and measured. A walked seat does not complete: takes grant before the walk lands, the pause locks in crowds, the seat sits inside the walk's own target box, and every lane out of a radial queue crosses a holder - so the walk freezes where the placement separates, and the pile-up rotation it was meant to seat reads 0 of 1,200 against 601 measured. Walked seats are out; the write stays, extended to the stood queue.
+Two shapes were tried for the seat and measured. The placement shape separates and the walk shape freezes in crowds, and the pile-up rotation number that chose between them (0 of 1,200 walked against 601 placed) is void: it measured a walk that granted the take before landing, locked the pause in crowds, sat inside the walk's own target box, and crossed a holder on every lane out - not a seat carried as a walk goal past the contact guard. Neither number survives; the placement write does not survive either, because no destination check licenses a path the step never walked.
 
 ## Decision
 
-No step crosses a standing body. A refused move waits in place and retries.
+No step crosses a standing body. A refused move waits in place and retries. Every tick's displacement obeys the speed gate, all tasks.
 
 **The step tests the segment, not only the landing.** The movement pass refuses a leg whose segment enters a stopped body's grown box. The past test keeps its stamp and its diagnostics and loses its step: a collider that has not moved since the route was planned is refused like any other standing body, and the answer is the pause and the re-plan round it - and the re-plan answers a refused step, not a touched one. A start strictly inside is a walk-out, not a crossing, and touching the face mid-segment is contact, not entry. The only bodies a step crosses are moving mates - members of one order still moving, which no order forms today, so the exception covers nothing.
 
-**A seat is the game's own placement, and it answers the stood queue too.** The arrival seat keeps its whole shape - nearest face first, along the face by the pair's radii, first round exact and later rounds jittered outward only, refusing held bodies and blocked tiles, uniform across every resource kind - and it fires for a man at the node or for a man refused at a holder ring whose crowd is taking there. The second man steps to the next free spot rather than filing behind the first for the match; a bump mid-route belongs to the walk and the retarget, never to a placement. The overlap budget stays what the games show: the face stands exact, the gather-action scale stays per-site, and no tuned constant enters.
+**A seat is walked, not placed.** No position write answers an arrival. A seat is a walk goal for a man refused at a holder ring who has not yet arrived himself: the route carries him there over the coming ticks through the normal walk - refusal, pause, and re-plan round - and the step gate above owns every leg of it. Men at the node work where they stand; touching takes are legal and overlap never lands, so seating them would preempt work for a walk and deadlock the pair. The ring is continuous at the node's radius grown by the man's own ninety-five percent, any angle, corners allowed. A candidate is refused only when a body holds it or its tile is blocked. A far seat is many steps; a blocked walk re-seats against the new positions, and where no seat is free the wait arm below owns the overlap fallback. The overlap budget stays what the games show: the face stands exact, the gather-action scale stays per-site, and no tuned constant enters.
 
 **One retarget rhythm.** The refused-queue probe and the all-held wait probe answer on the same bounded grid - forty refused ticks, then the neighbourhood is searched on a tick of the shared rhythm, whichever path the arrival took to the queue. The bound the pins protect is the count, not the path.
 
@@ -23,7 +25,9 @@ No step crosses a standing body. A refused move waits in place and retries.
 
 ## Considered options
 
-Walk every seat: rejected - measured out (see Context); exact seating does not survive the walk, and the rotation it strands reads 0 against 601.
+Place every seat: rejected - the seat write is a jump license (2,896 raw in one tick against an 800 step); a destination check never validates the path the step did not walk.
+
+Walk every seat with the old take-first shape: rejected - the 0-vs-601 number measured a walk that granted before landing and crossed holders on every lane; it does not decide a walk goal carried past the contact guard and is re-measured here.
 
 Keep the past walk-through for the no-room corridor: rejected - the measured swap completes at exact touch with seven re-plans and never goes strictly inside, so the corridor answers without the ghost, and the stand, pause and re-plan loop owns the lane where no bend exists.
 
@@ -31,7 +35,7 @@ Keep two retarget phases: rejected - the ghost path that set the wait arm's phas
 
 ## Consequences
 
-Crowded arrivals separate onto faces as before, with the stood queue seated instead of filed. Corridor meetings answer with pause and re-plan, never with a step through the rester. Queues retarget on one rhythm; full carriers hold. The past stamp keeps stamping every re-plan, and the freshness diagnostics keep reading it.
+At-node arrivals work where they stand, even touching; the stood queue (refused short of the node) seats onto the ring by walking instead of filing behind. Corridor meetings answer with pause and re-plan, never with a step through the rester. Queues retarget on one rhythm; full carriers hold. The past stamp keeps stamping every re-plan, and the freshness diagnostics keep reading it. The old 0-vs-601 walked-seat number is void; the re-measure owns the ring. The take-gate pair (two villagers, one wood, tree emptied, banked one) is the deadlock pin: seating must never preempt fell or take.
 
 ## Sign-off checklist
 
@@ -41,6 +45,8 @@ Crowded arrivals separate onto faces as before, with the stood queue seated inst
 - [x] Review note with Performance + Stability (`docs/reviews/2026-12-10-no-jump-u40.md`)
 - [x] Owner verdict: sign 2026-12-10 (U39 + U40 option A, follow DE)
 - [x] On sign: MANIFEST row 0027, `make decision-index`, regen live files
+- [ ] Amendment 2026-12-11: RED speed-cap watched failing (`dist <= speed/tick_rate` every tick, all tasks incl. seats), GREEN after placement write removed
+- [ ] Amendment 2026-12-11: full suite green with pre-existing reds only, named; clippy + fmt clean; review note with Performance + Stability; `make decision-index`
 
 ## Status 2026-12-10, signed (U39 landed, U40 scoped pin landed with it)
 

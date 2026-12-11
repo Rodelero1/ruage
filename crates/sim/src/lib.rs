@@ -3517,7 +3517,7 @@ impl World {
         })
     }
 
-    pub(crate) fn arrival_seat(
+    pub fn arrival_seat(
         &self,
         mover: EntityId,
         node: EntityId,
@@ -3526,7 +3526,7 @@ impl World {
         let own = self
             .find(mover)
             .map_or(0, |entity| self.body_radius(entity.unit));
-        let (friend, his) = self.entities.iter().find_map(|other| {
+        let found = self.entities.iter().find_map(|other| {
             if other.kind != EntityKind::Unit || other.hp <= 0 || other.id == mover {
                 return None;
             }
@@ -3536,10 +3536,11 @@ impl World {
                 (at.1.raw() - other.position.1.raw()).abs(),
             );
             // Touching counts (U36, owner 2026-11-30): a man queued at contact with a friend holding a face
-            // is owed the next free spot along the node's side, not a wait behind him - which is what files a
+            // is owed the next free spot on the node's ring, not a wait behind him - which is what files a
             // crowd round a node instead of stacking it (owner 2026-12-07).
-            (dx <= own + his && dy <= own + his).then_some((other, his))
-        })?;
+            (dx <= own + his && dy <= own + his).then_some(other.id.0)
+        });
+        let _friend = found?;
         let mine_working = self.find(mover).is_some_and(
             |entity| matches!(entity.task, crate::Task::Gather { progress, .. } if progress.raw() > 0),
         );
@@ -3557,65 +3558,58 @@ impl World {
         // (`0x140b7b441`: `+0x78` × `[0x14369ff60]`); the walk and MovingObject sites stay 1.0 (the graze pin proves
         // the walk half). `+0x78` is UNREAD — ported as the mover's radius, filed as inference.
         let grow = self.node_radius(node) + own * GATHER_MARGIN_PCT / 100;
+        // **Already on the ring stays.** A man whose Chebyshev depth is the grown ring at a free spot takes
+        // there, even touching a neighbour - the ring is tight by design. Re-seating him would walk the ring
+        // forever. Men at contact off the ring still seat when crowded.
+        {
+            let cheby = (at.0.raw() - node_at.0.raw())
+                .abs()
+                .max((at.1.raw() - node_at.1.raw()).abs());
+            if cheby == grow && !self.body_holds(mover, at) {
+                let (tx, ty) = self.tile_of_raw(at);
+                if let (Ok(tx), Ok(ty)) = (u16::try_from(tx), u16::try_from(ty))
+                    && self.tile_walkable(tx, ty)
+                {
+                    return None;
+                }
+            }
+        }
         let (left, top) = (node_at.0.raw() - grow, node_at.1.raw() - grow);
         let (right, bottom) = (node_at.0.raw() + grow, node_at.1.raw() + grow);
-        let out = own + his + self.scale / 100;
-        let (friend_x, friend_y) = (friend.position.0.raw(), friend.position.1.raw());
-
-        // The four faces: `axis` 0 is a vertical face at `fixed`, `axis` 1 a horizontal one; `lo..=hi` is the free extent.
-        let faces = [
-            (0u8, right, top, bottom),
-            (0u8, left, top, bottom),
-            (1u8, bottom, left, right),
-            (1u8, top, left, right),
-        ];
-        // **The side he stands nearest first**, which is where the game's own separation would try first: the man he crowds is
-        // on one side of the node, and the free place is along that side.
-        let mut order = [0usize, 1, 2, 3];
-        order.sort_by_key(|&index| {
-            let (axis, fixed, _, _) = faces[index];
-            if axis == 0 {
-                (friend_x - fixed).abs()
-            } else {
-                (friend_y - fixed).abs()
+        // **A walked ring, not four placed faces** (ADR 0027 amendment 2026-12-11). The ring is the grown box's
+        // perimeter, continuous at the node's radius grown by the man's own ninety-five percent, any angle,
+        // corners allowed. A candidate is refused only when a body holds it or its tile is blocked - no outward
+        // jitter, no face order. Ordered by distance to the arrival, so the second man takes the nearest free
+        // spot rather than filing behind the first.
+        let step = (self.scale / 20).max(1);
+        let mut candidates: Vec<(i64, i64)> = Vec::new();
+        let mut x = left;
+        loop {
+            candidates.push((x, top));
+            if top != bottom {
+                candidates.push((x, bottom));
             }
+            if x >= right {
+                break;
+            }
+            x = (x + step).min(right);
+        }
+        let mut y = top + step;
+        while y < bottom {
+            candidates.push((left, y));
+            if left != right {
+                candidates.push((right, y));
+            }
+            y += step;
+        }
+        let (at_x, at_y) = (at.0.raw(), at.1.raw());
+        candidates.sort_by_key(|(cx, cy)| {
+            let dx = i128::from(*cx - at_x);
+            let dy = i128::from(*cy - at_y);
+            dx * dx + dy * dy
         });
-        // **U31 RULED 2026-12-02: follow DE — fifty obstructed-refusing tries.** `func_002699A0`
-        // picks a side at random per attempt and refuses any candidate its obstruction query marks; the old
-        // eight deterministic face candidates refused bodies only, so a seat beside a second tree landed inside
-        // the blocked tile (watched: clearance −200 raw). Faces stay nearest-first (the free place is along
-        // the crowded side) and round-robin across attempts; the along-face offset steps out by the pair's
-        // radii plus a hundredth and jitters further outward, deterministically (xorshift, the `place_apart`
-        // shape, seeded from the mover and the tick). A candidate wins only when no body holds it, its tile
-        // walks, and a body of the mover's radius fits on it — the obstruction half of the game's query.
-        // Outward-only jitter keeps the pair's own measure: the seat never lands closer to the crowded friend
-        // than `out`, so the spacing pins hold by construction.
-        let mut state = u64::from(mover.0).wrapping_add(self.tick) | 1;
-        let mut next = move || -> i64 {
-            state ^= state << 13;
-            state ^= state >> 7;
-            state ^= state << 17;
-            i64::try_from(state & 0xFFFF).unwrap_or(0)
-        };
-        let span = self.scale / 8;
-        for attempt in 0..50usize {
-            let index = order[attempt % 4];
-            let (axis, fixed, lo, hi) = faces[index];
-            let along = if axis == 0 { friend_y } else { friend_x };
-            let sign = if (attempt / 4) % 2 == 0 { 1i64 } else { -1 };
-            // The first round over the four faces tries the pair's own measure exactly (the old candidate,
-            // now obstruction-checked); later rounds jitter further outward for the DE spread.
-            let roll = next();
-            let jitter = if attempt < 4 { 0 } else { roll % (span + 1) };
-            let seat = along + sign * (out + jitter);
-            if seat < lo || seat > hi {
-                continue;
-            }
-            let point = if axis == 0 {
-                (Fixed::from_raw(fixed), Fixed::from_raw(seat))
-            } else {
-                (Fixed::from_raw(seat), Fixed::from_raw(fixed))
-            };
+        for (sx, sy) in candidates {
+            let point = (Fixed::from_raw(sx), Fixed::from_raw(sy));
             if self.body_holds(mover, point) {
                 continue;
             }
@@ -3626,7 +3620,7 @@ impl World {
             if !self.tile_walkable(tx, ty) {
                 continue;
             }
-            // No `clearance_at` fit test: every face seat stands within the mover's radius of the node's own
+            // No `clearance_at` fit test: every ring seat stands within the mover's radius of the node's own
             // blocked tile by design (grown face 13,800 vs tile edge 10,000 + radius 4,000 = clearance −200) —
             // bodies overlap tiles, the node face holds them. The query is the tile's blocked state, like the
             // walk's: a step onto a blocked tile is refused, standing beside one is the job.

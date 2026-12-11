@@ -40,22 +40,31 @@ impl World {
         // closes is solid for them.
         self.step_gates();
         self.move_bodies(std::mem::take(&mut work.deltas))?;
-        // **A seat is the game's own placement** (U39, D356.1): the game writes the position
-        // (`func_002697C0` -> `Method15(out_x, out_y)`) once `func_002699A0` accepts a point. A walked seat was
-        // tried and measured out: takes grant before the walk lands, the pause locks in crowds, the seat sits
-        // inside the walk's own target box, and every lane out of a radial queue crosses a holder - so the walk
-        // freezes where the placement separates. The seat's own checks refuse held bodies and blocked tiles; the
-        // walk's guard below owns the steps.
-        let now = self.tick;
+        // **A seat is walked, not placed** (ADR 0027 amendment 2026-12-11). No position write answers an
+        // arrival: the seat is a walk goal, and the route carries the man there over the coming ticks through
+        // the normal walk - refusal, pause, and re-plan round - with the step gate owning every leg. A far seat
+        // is many steps; a blocked walk re-seats against the new positions, and where no seat is free the wait
+        // arm owns the meeting.
         for (id, point) in std::mem::take(&mut work.seats) {
-            // **A placement is not a walk.** The man is put down a body's width along the node's side, so the route he was
-            // walking is behind him: keep it and every tick is a "past waypoint" re-plan, which measured **138,588** re-paths on
-            // the acceptance scene against **12,847** before this rule. The route is cleared here; the gather arm gives him a
-            // fresh one when he next needs to walk.
-            self.paths.remove(&id);
-            if let Some(entity) = self.find_mut(id) {
-                entity.position = point;
-                entity.last_moved = now;
+            let from = match self.find(id).map(|entity| entity.position) {
+                Some(from) => from,
+                None => continue,
+            };
+            if from == point {
+                continue;
+            }
+            match self.plan_path(Some(id), from, point) {
+                Ok(route) if !route.is_empty() => {
+                    self.put_route(
+                        id,
+                        crate::Route {
+                            points: route,
+                            ..crate::Route::default()
+                        },
+                    );
+                }
+                // Already there, or no walk answers it: stand and let the wait arm own the meeting.
+                _ => {}
             }
         }
         // **U35: the gather action's ignore marks.** Recorded, not consulted (meanings UNREAD): the id-array stays
@@ -1710,14 +1719,17 @@ impl World {
                         work.ignore_marks.push((entity.id, IGNORE_BIT_GATHER, true));
                         work.ignore_marks.push((entity.id, IGNORE_BIT_OTHER, false));
                     }
-                    // **One seat per queue** (U39): the seat fires for a man at the node, or for a man refused
-                    // at a holder ring whose crowd is taking there - the game's second man steps to the next free
-                    // spot rather than filing behind the first for the match. The crowd must be at the node, read
-                    // with the same arrival ruler, because a bump mid-route belongs to the walk and the retarget,
-                    // never to a placement. A blocked walk re-seats against the new positions, and the wait arm
+                    // **One seat per queue** (U39, amended 2026-12-11): the seat fires for a man refused
+                    // at a holder ring whose crowd is taking there and who has not yet arrived himself - the
+                    // game's second man steps to the next free spot rather than filing behind the first for
+                    // the match. At-node arrivals work where they stand (touching takes are legal, overlap
+                    // never lands); seating them would preempt work for a walk that crowds past holders and
+                    // deadlocks the pair. A bump mid-route belongs to the walk and the retarget, never to a
+                    // seat at the node. A blocked walk re-seats against the new positions, and the wait arm
                     // below owns the meeting where no seat is free.
                     let queued = refused && self.crowded_by_node_sitter(entity.id, node, step);
-                    if (at_node || queued)
+                    if queued
+                        && !at_node
                         && let Some(seat) = self.arrival_seat(entity.id, node, entity.position)
                     {
                         work.seats.push((entity.id, seat));
@@ -1730,6 +1742,11 @@ impl World {
                         // brimming carrier returns. The wait answers only a live node with room for more.
                         && self.find(node).is_some_and(|n| n.amount.raw() > 0)
                         && entity.carry.raw() < i64::from(carry_cap) * self.scale
+                        // **Touching takes, overlapping waits** (ADR 0027 amendment 2026-12-11). The ring is
+                        // tight by design - touching a neighbour is legal - so crowded taking positions take
+                        // there. Waiting answers only the overlap the no-jump guard never lands (a fallback that
+                        // never fires in practice): taking while touching never stacks.
+                        && self.body_holds(entity.id, entity.position)
                     {
                         // **All-held arrival waits or leaves** (0024 amendment 2026-12-07, U38-A). Every face
                         // candidate is held and the man has nothing to take yet: taking here would stack him

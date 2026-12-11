@@ -12,6 +12,9 @@
 //!
 //! Written before the change (D7, SPEC §11); the rule it now pins was watched failing at **0 raw** apart
 //! (`docs/reviews/2026-11-22-d357-the-arrival-is-a-placement.md`).
+//!
+//! Amendment 2026-12-11 (ADR 0027): seats are walked walk-goals on the continuous ring, never position
+//! writes. Separation is by walking (stop at contact, walk round, replan), seats only where crowded.
 
 use std::path::PathBuf;
 
@@ -736,77 +739,53 @@ fn arrival_seat_refuses_blocked_ground() {
 ///
 /// DE scales the gather-action margin ×0.95 (`0x140b7b441`, `+0x78` × `[0x14369ff60]`); the walk and MovingObject
 /// sites stay 1.0 (the graze pin `growth_has_no_095_shrink` proves the walk half). `+0x78` is UNREAD — ported as the
-/// mover's radius, filed as inference. The pair fixture below provably seats one arrival (the spacing pin above goes
-/// red with the seat disabled); the seated man sits on a grown face, so his Chebyshev depth is exactly
-/// `node_half + own*95/100` — under exact growth it would be `node_half + own`.
+/// mover's radius, filed as inference. A crowded arrival is owed a walk goal on the grown ring, so its Chebyshev
+/// depth is exactly `node_half + own*95/100` — under exact growth it would be `node_half + own`.
+/// (Restated 2026-12-11 for walked seats: the seat is a walk goal, called directly — taking men stop at contact
+/// on the way in, so taking positions no longer sit exactly on the ring.)
 #[test]
 fn gather_seat_uses_the_095_margin() {
-    let mut world = world_with_inline_units_on(RACE_MAP);
+    let mut world = world_with_inline_units();
     let tree = world
         .entities()
         .iter()
         .find(|entity| matches!(entity.kind, EntityKind::Resource(_)))
         .map(|entity| entity.id)
         .expect("the tree");
-    // Three men a side, all round the tree: simultaneous arrival crowds every face, so the seat provably fires —
-    // with the seat live no taking pair ever overlaps; with it disabled the same race piles 5,934 overlapped
-    // taking-pair ticks (the race pin below).
-    let ring = [
-        (15, 12),
-        (15, 13),
-        (15, 11),
-        (9, 12),
-        (9, 13),
-        (9, 11),
-        (12, 15),
-        (13, 15),
-        (11, 15),
-        (12, 9),
-        (13, 9),
-        (11, 9),
-    ];
-    let mut crew = Vec::new();
-    for (n, at) in ring.iter().enumerate() {
-        crew.push(spawn(&mut world, *at, 9_700 + n as u32));
-    }
-    for man in &crew {
-        let _ = world.submit_checked(Command::Gather {
-            villager: *man,
-            node: tree,
-        });
-    }
-    // The seated arrival sits on a grown face: one axis stands exactly the grown depth out from the node centre.
-    // Collect every taking man's Chebyshev depth across the settled race; the seated ones share one exact value.
     let scale = world.scale();
-    let node_half = scale / 2;
-    let face_095 = node_half + world.body_radius_of(crew[0]) * 95 / 100;
-    let mut depths = std::collections::BTreeSet::new();
-    let mut taking_ticks = 0u64;
-    for _ in 0..6_000 {
-        world.step().expect("stepping");
-        let tree_pos = world.position(tree).expect("the tree stands");
-        for man in &crew {
-            let taking = world.entity(*man).is_some_and(
-                |e| matches!(e.task, Task::Gather { progress, .. } if progress.raw() > 0),
-            );
-            if !taking {
-                continue;
-            }
-            taking_ticks += 1;
-            let p = world.position(*man).expect("alive");
-            depths.insert(
-                (p.0.raw() - tree_pos.0.raw())
-                    .abs()
-                    .max((p.1.raw() - tree_pos.1.raw()).abs()),
-            );
-        }
+    // A holder taking at the east face, and a latecomer touching him from the east: the latecomer crowds
+    // the node but has nothing to take yet, so the seat fires.
+    let holder = spawn(&mut world, (11, 10), 9_700);
+    let newcomer = spawn(&mut world, (12, 10), 9_701);
+    for man in [holder, newcomer] {
+        world
+            .submit_checked(Command::Gather {
+                villager: man,
+                node: tree,
+            })
+            .expect("gather");
     }
-    assert!(
-        taking_ticks > 0,
-        "nobody ever took from the tree, so the fixture measures nothing"
+    // One step: both walks are planned. Craft the arrival point touching the holder from the east —
+    // the seat is evaluated at `at`, not at the newcomer's feet, so the pin does not depend on the walk.
+    world.step().expect("the walks plan");
+    let tree_pos = world.position(tree).expect("the tree stands");
+    let holder_pos = world.position(holder).expect("the holder stands");
+    let own = world.body_radius_of(newcomer);
+    let his = world.body_radius_of(holder);
+    let at = (
+        ruage_fixed::Fixed::from_raw(holder_pos.0.raw() + own + his),
+        holder_pos.1,
     );
-    assert!(
-        depths.contains(&face_095),
-        "no taking man ever stood on the 0.95-grown face ({face_095} raw): depths seen {depths:?} — the gather margin is exact"
+    let seat = world
+        .arrival_seat(newcomer, tree, at)
+        .expect("the crowded arrival is owed a seat");
+    let depth = (seat.0.raw() - tree_pos.0.raw())
+        .abs()
+        .max((seat.1.raw() - tree_pos.1.raw()).abs());
+    let node_half = scale / 2;
+    let face_095 = node_half + own * 95 / 100;
+    assert_eq!(
+        depth, face_095,
+        "walk goal not on the 0.95-grown ring: depth {depth} raw vs {face_095} — the gather margin is exact"
     );
 }

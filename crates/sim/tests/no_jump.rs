@@ -2,12 +2,13 @@
 //!
 //! A jump is one tick's walked segment intersecting another live body's box: the walk-through the past rule
 //! licensed (a spent route's fresh stamp called a stopped rester past, and the step was taken through him).
-//! Refused after this slice: a refused move waits in place and retries. Arrival seats are the game's own
-//! placement, destination-validated, and are pinned exact by the margin and race fixtures, not by this file.
+//! Refused after this slice: a refused move waits in place and retries. Arrival seats are walked walk-goals
+//! on the continuous ring (ADR 0027 amendment 2026-12-11), never position writes, and are pinned exact by
+//! the margin fixture and by the speed-cap pin in this file.
 //!
 //! Written before the change (D7, SPEC §11). Fixture 1 holds throughout (the pair was never strictly inside).
 //! Fixture 2 watched failing in max-step form (a seated man covered 2,896 raw in the tick the seat lands
-//! against an 800 step), restated to the walk after the placement verdict.
+//! against an 800 step) under placement; placement removed, the speed-cap pin below guards the walk.
 
 use std::path::PathBuf;
 
@@ -352,5 +353,105 @@ fn a_gathering_crew_never_lands_inside_a_standing_body() {
         landings.is_empty(),
         "STACK a crew man landed strictly inside a standing body: {:?}",
         &landings[..landings.len().min(8)],
+    );
+}
+
+/// **No tick moves a body further than its speed allows** (ADR 0027 amendment 2026-12-11).
+///
+/// Every tick's displacement obeys the speed gate, all tasks: Euclidean distance between the
+/// tick's start and end positions is at most `speed / tick_rate_hz`. A placement write is a
+/// jump by this ruler no matter what it was destination-checked against, and the seat-7 probe
+/// shows the license (2,896 raw in the seat tick against an 800 step). Written first (RED):
+/// placement seats exceed the gate, walked ring seats must not.
+#[test]
+fn a_gathering_crew_never_exceeds_its_speed_cap() {
+    let Some((mut world, bush)) = bush_world() else {
+        return;
+    };
+    let villager_role = world.role_unit("villager").expect("a villager role");
+    let scale = world.scale();
+    let pace = Fixed::parse("0.8", scale).expect("a villager's speed");
+    let spots = [(17, 14), (17, 15), (18, 15), (19, 14), (19, 15), (17, 13)];
+    let mut crew = Vec::new();
+    for (x, y) in spots {
+        let id = EntityId(
+            world
+                .entities()
+                .iter()
+                .map(|entity| entity.id.0)
+                .max()
+                .unwrap_or(0)
+                + 1,
+        );
+        world
+            .submit_checked(Command::Spawn {
+                id,
+                player: 1,
+                kind: EntityKind::Unit,
+                unit: Some(villager_role),
+                position: (
+                    Fixed::from_raw(i64::from(x) * scale),
+                    Fixed::from_raw(i64::from(y) * scale),
+                ),
+                speed: pace,
+                hp: 25,
+                amount: 0,
+            })
+            .expect("a villager");
+        crew.push(id);
+        world.step().expect("the spawn lands");
+    }
+    for id in &crew {
+        world
+            .submit_checked(Command::Gather {
+                villager: *id,
+                node: bush,
+            })
+            .expect("the bush can be worked");
+    }
+
+    let tick_rate = i64::from(world.tick_rate_hz().max(1));
+    let mut violations: Vec<(u32, u32, i64, i64)> = Vec::new();
+    for tick in 0..2_400u32 {
+        let before: std::collections::BTreeMap<u32, (i64, i64, i64)> = world
+            .entities()
+            .iter()
+            .filter(|e| e.kind == EntityKind::Unit && e.hp > 0)
+            .map(|e| {
+                (
+                    e.id.0,
+                    (e.position.0.raw(), e.position.1.raw(), e.speed.raw()),
+                )
+            })
+            .collect();
+        world.step().expect("step");
+        for entity in world
+            .entities()
+            .iter()
+            .filter(|e| e.kind == EntityKind::Unit && e.hp > 0)
+        {
+            let Some((qx, qy, speed_raw)) = before.get(&entity.id.0).copied() else {
+                continue;
+            };
+            let (ax, ay) = (entity.position.0.raw(), entity.position.1.raw());
+            let (dx, dy) = (ax - qx, ay - qy);
+            if dx == 0 && dy == 0 {
+                continue;
+            }
+            let cap = speed_raw / tick_rate;
+            let dist =
+                (i128::from(dx) * i128::from(dx) + i128::from(dy) * i128::from(dy)).isqrt() as i64;
+            if dist > cap {
+                violations.push((tick, entity.id.0, dist, cap));
+            }
+        }
+        if violations.len() >= 8 {
+            break;
+        }
+    }
+    assert!(
+        violations.is_empty(),
+        "JUMP a tick moved further than speed allows: {:?}",
+        &violations[..violations.len().min(8)],
     );
 }
