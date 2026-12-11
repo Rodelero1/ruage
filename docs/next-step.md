@@ -1,14 +1,12 @@
-# OPEN — unified touch B, buildings Move-only face+rounded-corner projection (implementing)
+# OPEN — unified touch B follow-ups: forest/water, Return rest-position (next)
 
-**Owner sign 2026-12-11:** ADR 0027 amendment signed (2 boxes checked, status 2026-12-11 added). Rule: no placement writes; seats are walked walk-goals on continuous ring at `node_radius + own*95/100`, any angle; per-tick `dist <= speed/tick_rate` all tasks.
+**Where this stands:** Buildings Move-only LANDED (`8d08d9f` + react `8ede8ac`, not yet pushed). Forest/water Trunk-wins + water-depth and `Return` walk-to-touch-then-bank with `dropoff` re-prove are next, separately.
 
-**Prior implementation (what this changes):** `crates/sim/src/world/motion.rs` `target_contact`, `refusal`, `replan_goal`, ground-click path; `crates/sim/src/lib.rs` `wall_point`, `footprint_gap`/`wall_gap`, `legal_standoff`, `goal_of`; `crates/sim/src/world/step.rs` delivery/seat/wait arms. Today face-goals stop short or corner goals cut; true disc-tangent kiss (pillow radius = ring) not yet projected for both targeted and ground clicks.
+**Next:** controller pushes `517167d` + `8d08d9f` + `8ede8ac`; then forest/water slice test-first.
 
-**Tests pinning it:** `crates/sim/tests/no_jump.rs` speed-cap; `gather_press_in.rs`, `work_walk.rs`, `replan.rs`; 7 pre-existing reds only (east-house click, `crowd_ordered`, `crowd_stands_round`, contact, `higher_id_pauses`, Town-Watch x2).
+# LANDED — unified touch B, buildings Move-only (`8d08d9f` + react `8ede8ac`)
 
-**Measures today:** HEAD `3f47d1e` (= `origin/main`); dropoff stops ~4155 raw vs 4000 radius with 758 step; box corner leaves ~0.4-radii visible disc gap; P3/D306 one-tile gap reopens (gap bends, kiss wins).
-
-**Next:** 1) RED: villager + scout rounded-corner kiss pins, both click kinds, speed-cap held; 2) GREEN: face+rounded-corner goal projection, buildings Move-only; 3) re-measure one-tile gap; 4) review note Performance + Stability, commit by name, push. Forest/water + `Return` rest-position follow separately.
+Face+rounded-corner pillow projection; cut/touch/depth read same pillow; targeted walks defer `reaches()`-finish while advancing; ground clicks inside grown footprint retarget. Kiss: face 4504→4002, corner 7071→5000, ground corner 10770→4000, speed-cap held. Suite 6 pre-existing reds only (east-house flips green, genuine), one-tile gap green. React: blocked-corner + boundary + kind-gate pins, deferral pinned, adjacency/graze documented. Review `docs/reviews/2026-12-11-unified-touch-b.md`. Implement→review→react agreed round 1 (1 of max 3).
 
 # LANDED — delete on sign-off, D240 first (ADR 0028 `3f47d1e`)
 
