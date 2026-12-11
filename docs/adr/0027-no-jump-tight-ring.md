@@ -45,11 +45,15 @@ At-node arrivals work where they stand, even touching; the stood queue (refused 
 - [x] Review note with Performance + Stability (`docs/reviews/2026-12-10-no-jump-u40.md`)
 - [x] Owner verdict: sign 2026-12-10 (U39 + U40 option A, follow DE)
 - [x] On sign: MANIFEST row 0027, `make decision-index`, regen live files
-- [ ] Amendment 2026-12-11: RED speed-cap watched failing (`dist <= speed/tick_rate` every tick, all tasks incl. seats), GREEN after placement write removed
-- [ ] Amendment 2026-12-11: full suite green with pre-existing reds only, named; clippy + fmt clean; review note with Performance + Stability; `make decision-index`
+- [x] Amendment 2026-12-11: RED speed-cap watched failing (`dist <= speed/tick_rate` every tick, all tasks incl. seats), GREEN after placement write removed
+- [x] Amendment 2026-12-11: full suite green with pre-existing reds only, named; clippy + fmt clean; review note with Performance + Stability; `make decision-index`
 
 ## Status 2026-12-10, signed (U39 landed, U40 scoped pin landed with it)
 
 Research verdict 2026-12-10 (`docs/prior-art.md`): inset plus stand-next-to-each-other - the overlap budget is the measured inset or zero, and the ring is face-adjacency seating refused against held bodies. Slivers on this box: seated crews at box-gap 0.69-0.74, zero strictly-inside same-node pairs, the scatter all in the unseated tail. Implementation lands the queue extension, the single rhythm and the carrier guard test-first, with the walk's no-jump guard and replan quieting behind the same fixtures. Landing `ced5463`, suite back to the 7 pre-existing reds, review `docs/reviews/2026-12-10-no-jump-u40.md`.
+
+## Status 2026-12-11, amendment signed (no jumps, walked ring seating)
+
+Placement write deleted; seats are walked walk-goals on the continuous ring. Landing `5c04c18` + `8b3300c`, suite back to the 7 pre-existing reds, 0 new; review `docs/reviews/2026-12-11-no-jump-walked-ring.md`.
 
 Landing amendment (U40, owner verdict Follow DE 2026-12-10, option A): the wall pin (`no_unit_ever_stands_with_its_body_inside_a_wall`, D176) measures `body_clearance_unworked` - clearance against every blocked tile except the man's own gather-node tile, which the ruled seat stands 200 raw inside by design (U31/U34). `body_clearance` itself is untouched; building, eviction and foundation pins stay strict.

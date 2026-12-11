@@ -1,31 +1,19 @@
-# OPEN — delete-on-signoff, D240 first (owner ruling 2026-12-11)
+# OPEN — unified touch B, buildings Move-only face+rounded-corner projection (implementing)
 
-**Ruling:** once any decision is reviewed and migrated to an ADR, its bank row is deleted upon signing. D240 goes first: the retire-never-delete rule is itself retired by the migration record.
+**Owner sign 2026-12-11:** ADR 0027 amendment signed (2 boxes checked, status 2026-12-11 added). Rule: no placement writes; seats are walked walk-goals on continuous ring at `node_radius + own*95/100`, any angle; per-tick `dist <= speed/tick_rate` all tasks.
 
-**Prior implementation (what this changes):** `docs/archive/decisions-2026-11-24.md:5455` D240 keeps every dead rule with a pointer; `tools/decisions.py:check_shrink` refuses any commit that loses an id; `docs/decision-areas.toml:263` files D240 under Project process; `docs/adr/MANIFEST.md:92` lists D240 as pending; `docs/live/conflict-table.md:67` C10 grants a one-time live-rewrite break with the archive preserving every row.
+**Prior implementation (what this changes):** `crates/sim/src/world/motion.rs` `target_contact`, `refusal`, `replan_goal`, ground-click path; `crates/sim/src/lib.rs` `wall_point`, `footprint_gap`/`wall_gap`, `legal_standoff`, `goal_of`; `crates/sim/src/world/step.rs` delivery/seat/wait arms. Today face-goals stop short or corner goals cut; true disc-tangent kiss (pillow radius = ring) not yet projected for both targeted and ground clicks.
 
-**Tests pinning it:** `tools/test_decisions.py::TheCorpusNeverShrinks` — lost ids refused, gained ids fine, empty baseline fine. New pin owed: signed-row deletion allowed.
+**Tests pinning it:** `crates/sim/tests/no_jump.rs` speed-cap; `gather_press_in.rs`, `work_walk.rs`, `replan.rs`; 7 pre-existing reds only (east-house click, `crowd_ordered`, `crowd_stands_round`, contact, `higher_id_pauses`, Town-Watch x2).
 
-**Measures today:** archive `docs/archive/decisions-2026-11-24.md` 8296 lines, D240 section lines 5455-5487, D242 starts 5488; live D240 at `docs/live/project-process.md:601`; `python3 tools/decisions.py --check` currently reports DANGLING rows for already-signed deletions (D09-D18 etc.).
+**Measures today:** HEAD `3f47d1e` (= `origin/main`); dropoff stops ~4155 raw vs 4000 radius with 758 step; box corner leaves ~0.4-radii visible disc gap; P3/D306 one-tile gap reopens (gap bends, kiss wins).
 
-**Next:** 1) RED pin: signed-row deletion allowed, watched failing; 2) GREEN: `check_shrink` exemption for MANIFEST-signed ids; 3) ADR 0028 delete-on-signoff (D240 migrated), MANIFEST row, delete D240 bank section + areas line, regen index + live; 4) review note with Performance + Stability, commit by name, push.
+**Next:** 1) RED: villager + scout rounded-corner kiss pins, both click kinds, speed-cap held; 2) GREEN: face+rounded-corner goal projection, buildings Move-only; 3) re-measure one-tile gap; 4) review note Performance + Stability, commit by name, push. Forest/water + `Return` rest-position follow separately.
 
-# OPEN — push walked-ring slice + sign ADR 0027 amendment 2026-12-11 (controller owed)
+# LANDED — delete on sign-off, D240 first (ADR 0028 `3f47d1e`)
 
-**Where this stands:** `5c04c18` committed on `main`, ahead of `origin/main` by 2 (`47466a0` test pin +
-this slice); push fails on this box (host key verification, no rights) — push via controller, then owner
-sign-off on the amendment (2 checklist boxes open in 0027). Full suite back to the 7 pre-existing reds,
-0 new (take-gate pair green again after the queued-only trigger + overlap-only wait).
+Bank row deleted on signed migration; D240 gone (archive 284→283, index 276 rows); `check_shrink` excuses manifest-signed ids only. Review `docs/reviews/2026-12-11-delete-on-signoff-d240.md`.
 
-**Next:** controller pushes `47466a0` + `5c04c18` to `origin/main` (verify merge-base, fast-forward); owner
-verdict on amendment 2026-12-11 (sign); on sign check the 2 boxes, `make decision-index`, regen live files.
+# LANDED — ADR 0027 amendment signed 2026-12-11 (no jumps, walked ring)
 
-# LANDED — reword ADR 0027 to no jumps, walked ring seating (placement removed)
-
-**Prior implementation (what this changes):** `crates/sim/src/world/step.rs:50-60` placement write (`entity.position = point`, route cleared; comment claims walk guard owns steps); `crates/sim/src/lib.rs:3520-3639` `arrival_seat` — 4 faces nearest-first, 50 tries exact then outward jitter, `grow = node_radius + own*95/100`, refuses `body_holds` + blocked tile, no clearance fit; `crates/sim/src/world/step.rs:1719-1724` seat trigger (`at_node || queued`), else all-held wait/same-kind retarget on 40-tick rhythm, brimming-carrier guard; `crates/sim/src/world/motion.rs:800-815` segment no-jump guard + deeper-press refusal.
-
-**Tests pinning it:** `crates/sim/tests/no_jump.rs` — corridor never-inside + gather crew never-lands-inside (restated end-state form; header admits seats as destination-validated placement); `gather_press_in.rs` (margin + race), `gather_all_held.rs` (rhythm + carrier + outcome), `work_walk.rs` corridor, `replan.rs` rester, `evasion.rs` goal.
-
-**Measures today:** HEAD `47466a0`, tracked tree clean (`git status --short` untracked-only); placement jump measured seed-7: seated man 2,896 raw in seat tick vs 800 step; old walked-seat 0-vs-601 number void — re-measure on this tree; full-suite baseline re-run owed before prod edit.
-
-**Next:** 1) reword ADR 0027 (no step crosses a standing body; seats are walked walk-goals on continuous ring, corners allowed; keep working-man-never-moved, all-held wait/retarget, full-carrier-home) + `make decision-index`; 2) RED speed-cap test (`dist <= speed/tick_rate` every tick, all tasks incl. seats) watched failing; 3) replace placement write with walked ring seats, walk via route, re-measure; 4) review note with Performance + Stability, commit by name, push.
+Placement write deleted, walked ring seats, take-gate pair green; reviews `2026-12-11-no-jump-walked-ring.md`; commits `5c04c18`, `8b3300c`.
