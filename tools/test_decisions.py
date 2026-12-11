@@ -48,6 +48,13 @@ class TheCorpusNeverShrinks(unittest.TestCase):
         after = "## D1 - A\n\n**Decided.**\n"
         self.assertEqual([], decisions.check_shrink(parse(after), ""))
 
+    def test_a_signed_row_deleted_on_signoff_is_allowed(self):
+        """Owner rule 2026-12-11: a bank row migrated to a signed ADR is deleted, not kept."""
+        before = "## D1 - A\n\n**Decided.**\n\n## D2 - B\n\n**Decided.**\n"
+        after = "## D2 - B\n\n**Decided.**\n"
+        self.assertEqual([], decisions.check_shrink(parse(after), before, allowed={"D1"}))
+        self.assertEqual(1, len(decisions.check_shrink(parse(after), before)))
+
 
 class TableForm(unittest.TestCase):
     """D1-D16 are one row each, with the date in its own column."""

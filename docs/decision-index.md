@@ -2,12 +2,12 @@
 
 # Decision index
 
-**277 rows.** `docs/archive/decisions-2026-11-24.md` is ~682k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
+**276 rows.** `docs/archive/decisions-2026-11-24.md` is ~679k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
 
-- **272** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
+- **271** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
 - **4** rows read as a claim about the game with **no source pointer**.
-- **199** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
-- **6** rows say they are superseded.
+- **198** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
+- **5** rows say they are superseded.
 
 Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section names rows the table does not file.
 
@@ -305,7 +305,7 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D201** — content: our own campaigns only, names by three lists, all prose rewritten · —
 - **D202** — the target shape is "A-prime": self-contained sources, the install as the only input · —
 
-## Project process (25)
+## Project process (24)
 
 - **D86** — REA runs on this container; the Windows box is a target, not an analyst (2026-10-31) · —
 - **D87** — How ruage is compared to the original: a register ruled by reading, closed by recorded AI-vs-AI games (2026-11-01) · —
@@ -323,7 +323,6 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D219** — civ and team bonuses are a seam with a written design, not v1 work · —
 - **D224** — the parked set was audited, not trusted: three of the four "live defects" are not defects · — · `carrier_no_pushing`, `depletion`
 - **D235** — the world writes itself down, and a load is proved by ticking the same (2026-11-16, P1a) · — · `pack`, `snapshot`
-- **D240** — A decision is retired, never deleted - and a supersede link is read from one side only (owner, 2026-11-16) · — · **superseded by D192**
 - **D246** — the reply is short, the code is simple, and both say why where the reader needs it (2026-11-16) · —
 - **D249** — the conformance set ignores nothing: a red test is a rule we do not keep (2026-11-16) · — · `click_into_the_woods`
 - **D278** — The acceptance floor is the win, not an entity count (owner, 2026-11-18) · —

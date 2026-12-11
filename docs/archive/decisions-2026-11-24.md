@@ -5452,39 +5452,6 @@ fixture comes off ignore. The gate is the acceptance match at 48,000 ticks - ent
 staleness filter, `standoff_point`'s `taken`); `crates/sim/src/world/movement.rs` (the "past" clause and the inside rule);
 `docs/archive/research/movement-in-the-binary.md`. Review: `docs/reviews/2026-11-16-d238-seat-shuffle.md`.
 
-### D240 - A decision is retired, never deleted - and a supersede link is read from one side only (owner, 2026-11-16)
-
-The owner: *"Can you clean superseded/obsolete decisions?"* The corpus is 245 decisions and 544 KB, and a session reading it
-cannot tell a live rule from one that a later decision killed unless it also reads the killer.
-
-**Deletion is not available, and that is checked rather than remembered.** `tools/decisions.py`'s `check_shrink` compares the
-corpus against `HEAD` and refuses a commit that lost an id - added after 2026-11-12, when the corpus fell from 187 decisions to
-one and `--check` stayed green because the area table was truncated with it. So a rule that is dead **keeps its id and its body**
-and gains a pointer at its head; nothing else is touched, because the body is the evidence for whatever replaced it.
-
-**What "clean" meant here, in three parts.**
-
-1. **A duplicate id was split.** Two full sections were headed **D200**: the attempt built on `d189-owner-blind` and parked on a
-   measurement, and the rule that actually shipped. The parser read the first as the decision and the second as an amendment, so
-   the *index* showed the parked one's title. The parked section is now **D200a** ("superseded by D200, then partly withdrawn by
-   D239"), and `D200` is the shipped rule - which is what every citation in `crates/` and `docs/` means by it.
-2. **The decisions D239 takes half of carry a withdrawal marker**, at the head, naming exactly what went: D204 (the next-node
-   re-target and the idle-body nudge), D238 (step 1, "a seated body must not be past"), D127 and D135 (the cap of two), D200a
-   (the nudge, the slide and the give-way).
-3. **The supersede links were being computed in the wrong direction, and two decisions were falsely dead.** The parser read
-   *"the clause is superseded by D10"* as "D10 is superseded by this decision", so **D10 - the live scale rule - was rendered
-   `superseded`**, and **D208** was marked dead by D192 for writing *"SPEC v1.153's sentence was superseded by D192"*, where the
-   subject is a document and the speaker is a bystander. Only the **forward** form is parsed now (*"X supersedes D9's clause"*),
-   which is also this file's own convention: a reversal adds a row, and the new row says what it replaces. Pinned by
-   `tools/test_decisions.py::SupersedeDirection`.
-
-**What this leaves open, named rather than implied:** a decision whose rule is gone from the tree but which **nothing supersedes**
-- a slice reverted by measurement (D141, D236) - has no marker class yet, and `check` cannot see it. Recognising that class needs a
-probe per decision (does the symbol it names still exist), which is a tool of its own and is not built.
-
-**Basis.** `tools/decisions.py` (`check_shrink`, `SUPERSEDES`), `tools/test_decisions.py`, `docs/decision-areas.toml`,
-`docs/archive/decisions-2026-11-24.md` (D200a, D204, D238, D127, D135). Review: `docs/reviews/2026-11-16-d240-retirement.md`.
-
 ### D242 - R1 measured: both halves of the game's answer cost the match more than they buy (2026-11-16, nothing landed)
 
 D239 adopted the game's pathing answers wholesale; `docs/next-step.md` turned every divergent row into a slice (R1-R9). R1 was

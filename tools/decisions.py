@@ -34,6 +34,7 @@ DECISIONS = ROOT / "docs" / "archive" / "decisions-2026-11-24.md"
 UNKNOWNS = ROOT / "docs" / "mechanics" / "README.md"
 AREAS_FILE = ROOT / "docs" / "decision-areas.toml"
 DANGLING_FILE = ROOT / "docs" / "dangling.toml"
+MANIFEST_FILE = ROOT / "docs" / "adr" / "MANIFEST.md"
 OUTPUT = ROOT / "docs" / "site" / "index.html"
 
 # Where a rule came from. Each entry is a list of patterns; the matched sentence becomes the evidence shown next to the
@@ -553,7 +554,34 @@ def load_dangling() -> dict[str, str]:
         return {}
     return {key: str(value) for key, value in parsed.get("dangling", {}).items()}
 
-def check_shrink(corpus: Corpus, baseline: str) -> list[str]:
+def signed_manifest_ids() -> set[str]:
+    """Ids the ADR manifest records as signed: bank rows migrated and deleted on sign-off.
+
+    Owner rule 2026-12-11: once a decision is reviewed and migrated to an ADR it is deleted upon
+    signing. The manifest's table is the trace, so `check_shrink` excuses exactly the ids whose
+    row state starts with "Signed". Ranges (`D23-D51`, en dash or hyphen) expand numerically.
+    """
+    try:
+        text = MANIFEST_FILE.read_text()
+    except OSError:
+        return set()
+    ids: set[str] = set()
+    for line in text.splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in line.strip().strip("|").split("|")]
+        if len(cells) < 3 or not cells[2].startswith("Signed"):
+            continue
+        for match in re.finditer(r"D(\d+)\s*[-\u2013]\s*D?(\d+)", cells[0]):
+            start, end = int(match.group(1)), int(match.group(2))
+            for number in range(min(start, end), max(start, end) + 1):
+                ids.add(f"D{number}")
+        for match in re.finditer(r"D(\d+[a-z]?)", cells[0]):
+            ids.add(f"D{match.group(1)}")
+    return ids
+
+
+def check_shrink(corpus: Corpus, baseline: str, allowed: set[str] | None = None) -> list[str]:
     """Decisions the last commit had and this corpus does not.
 
     Every other check here is **relational**: a decision needs an area, an area needs a decision. Truncate both files
@@ -562,11 +590,15 @@ def check_shrink(corpus: Corpus, baseline: str) -> list[str]:
 
     So this one is **temporal**: what is committed is the floor. An empty baseline (no git, a shallow clone) is not a
     finding - an unavailable fact is not evidence of loss (D45).
+
+    Owner rule 2026-12-11: a bank row reviewed and migrated to a signed ADR is deleted on sign-off. Ids the manifest
+    records as signed pass in `allowed` and are not reported as loss.
     """
     if not baseline.strip():
         return []
     before = parse_decisions(baseline)
-    lost = [item for item in before.decisions if item not in corpus.decisions]
+    keep = allowed or set()
+    lost = [item for item in before.decisions if item not in corpus.decisions and item not in keep]
     if not lost:
         return []
     lost.sort(key=lambda item: before.decisions[item].number)
@@ -1313,7 +1345,7 @@ def main(argv: list[str] | None = None) -> int:
         f"{sum(len(d.gaps) for d in decisions)} named gaps, {len(open_unknowns)} open questions, "
         f"{len(dangling)} dangling ids, {len(corpus.unclassified)} unclassified headings"
     )
-    shrink_problems = check_shrink(corpus, committed_corpus())
+    shrink_problems = check_shrink(corpus, committed_corpus(), allowed=signed_manifest_ids())
     dangling_problems = check_dangling(dangling, load_dangling())
     for problem in area_problems:
         print(f"AREA: {problem}", file=sys.stderr)

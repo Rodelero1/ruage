@@ -1,3 +1,15 @@
+# OPEN — delete-on-signoff, D240 first (owner ruling 2026-12-11)
+
+**Ruling:** once any decision is reviewed and migrated to an ADR, its bank row is deleted upon signing. D240 goes first: the retire-never-delete rule is itself retired by the migration record.
+
+**Prior implementation (what this changes):** `docs/archive/decisions-2026-11-24.md:5455` D240 keeps every dead rule with a pointer; `tools/decisions.py:check_shrink` refuses any commit that loses an id; `docs/decision-areas.toml:263` files D240 under Project process; `docs/adr/MANIFEST.md:92` lists D240 as pending; `docs/live/conflict-table.md:67` C10 grants a one-time live-rewrite break with the archive preserving every row.
+
+**Tests pinning it:** `tools/test_decisions.py::TheCorpusNeverShrinks` — lost ids refused, gained ids fine, empty baseline fine. New pin owed: signed-row deletion allowed.
+
+**Measures today:** archive `docs/archive/decisions-2026-11-24.md` 8296 lines, D240 section lines 5455-5487, D242 starts 5488; live D240 at `docs/live/project-process.md:601`; `python3 tools/decisions.py --check` currently reports DANGLING rows for already-signed deletions (D09-D18 etc.).
+
+**Next:** 1) RED pin: signed-row deletion allowed, watched failing; 2) GREEN: `check_shrink` exemption for MANIFEST-signed ids; 3) ADR 0028 delete-on-signoff (D240 migrated), MANIFEST row, delete D240 bank section + areas line, regen index + live; 4) review note with Performance + Stability, commit by name, push.
+
 # OPEN — push walked-ring slice + sign ADR 0027 amendment 2026-12-11 (controller owed)
 
 **Where this stands:** `5c04c18` committed on `main`, ahead of `origin/main` by 2 (`47466a0` test pin +
