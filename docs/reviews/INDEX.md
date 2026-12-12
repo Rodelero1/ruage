@@ -2,15 +2,17 @@
 
 # Review notes
 
-**398 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**400 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-12-11 (3)
+## 2026-12-11 (5)
 
+- **2026-12-11 — ADR 0029 fence-or-yard banking, round 3 (scenario re-tune)** — `2026-12-11-0029-fence-yard.md` · Slice: carriers bank on the outer-fence touch or while standing in the walkable yard, at the
 - **Review — delete on sign-off, D240 first (2026-12-11)** — `2026-12-11-delete-on-signoff-d240.md` · Docs + tools/ slice. No crates/, no engine behavior change.
 - **Review — target-less goal floor, restated as stand-vs-arrive (2026-12-11)** — `2026-12-11-move-goal-floor.md` · Test-only slice + compact refresh. No production lines touched.
 - **2026-12-11 — ADR 0027 amendment: no jumps, walked ring seating (placement removed)** — `2026-12-11-no-jump-walked-ring.md` · Amendment 2026-12-11 to the signed 2026-12-10 record: Rule 2 placement is the jump license and is
+- **Review — unified touch B, buildings Move-only face+rounded-corner projection (2026-12-11)** — `2026-12-11-unified-touch-b.md` · Slice: crates/sim/tests/buildingtouch.rs (new, 5 tests) + pillow pipeline in
 
 ## 2026-12-10 (1)
 

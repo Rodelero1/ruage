@@ -1194,26 +1194,16 @@ impl World {
         for (id, task) in switches {
             // A worker heading home needs a route to the drop site, not just the final position.
             if let Task::Return { drop, .. } = task {
-                let ends = (
-                    self.find(id).map(|entity| entity.position),
-                    self.find(drop).map(|entity| entity.position),
-                );
-                // **Home is the edge of the building, not its anchor** - see `approach_tile`.
-                // **The anchor's route first, the footprint's only when that route does not exist.** Aiming every carrier
-                // at the building's edge changed the flow of a whole match (176 entities and a won match became 127 and a
-                // draw), so the approach is a fallback for the case that used to fail outright - a drop site whose near
-                // side is built over - and not a new route for every trip.
-                let route = match ends {
-                    (Some(from), Some(to)) => {
-                        self.plan_path(Some(id), from, to).ok().or_else(|| {
-                            self.approach_tile(self.tile_of(from), drop)
-                                .and_then(|stand| {
-                                    self.plan_path(Some(id), from, self.tile(stand)).ok()
-                                })
-                        })
-                    }
-                    _ => None,
-                };
+                let from = self.find(id).map(|entity| entity.position);
+                // **Home is the nearest wall point, not the anchor** (0029). The plan, the re-plan and the
+                // step all aim at the footprint grown by the carrier's own radius, clamped to the wall - never
+                // at a yard-tile centre and never at the blocked anchor. Any wall edge is reachable to the
+                // mover's own radius (0014's wall-edge guarantee), so no fallback aim survives.
+                let route = from.and_then(|from| {
+                    let radius = self.body_radius(self.find(id).and_then(|entity| entity.unit));
+                    self.wall_point(from, drop, radius)
+                        .and_then(|wall| self.plan_path(Some(id), from, wall).ok())
+                });
                 if let Some(route) = route {
                     self.put_route(
                         id,
@@ -1525,35 +1515,36 @@ impl World {
                     // and each with one waypoint left that they never took.
                     let here = self.tile_of(entity.position);
                     let there = self.tile_of(target);
-                    // **A load leaves at the wall** (D246, the owner's rule 3). The test used to be three loose clauses -
-                    // tile adjacency by index, the *pair's* reach (0.4) against the building's **anchor point**, and
-                    // `touches_footprint`'s whole tile of slack - and between them a carrier banked a load **0.281 tiles**
-                    // from the town centre. It is now the distance to the **footprint** against his own radius, with **one
-                    // step of slack**: the disc is refused the step that would put it inside the wall, so the closest he can
-                    // stop is one step short of touching - measured, **4,155 raw** against a **4,000** radius, a step being
-                    // **758**. "At the wall" is within the radius plus his own step.
+                    // **A load leaves at the fence or in the yard** (0029, amending D246/D313). The gap to the
+                    // **footprint** against his own radius, with **no step of slack**: the slack licensed a load past
+                    // the body's own radius - measured, a carrier banking **4,059 raw** off a **4,000** fence - and the
+                    // quantisation it was bought for is owned by the arrival instead: the cut lands the carrier on
+                    // the wall, and the taken touch closes the last step. Standing on the drop
+                    // building's own walkable ground (a town centre's yard) banks where he stands.
                     let radius = self.body_radius_of(entity.id);
                     let gap = self.footprint_gap(entity.position, drop);
                     let _ = (here, there, drop_unit);
-                    // **The wall, and nothing looser** (D246, D313). The old second clause - bank from anywhere within
-                    // `radius + a quarter tile` once the route ran out - was written to rescue a carrier whose neighbouring
-                    // tile was taken, and it did: measured, one never banked at all in 400,000 ticks
-                    // (`research::two_players_can_be_different_civilisations`, 890 of 900). But it also licensed a bank from
-                    // 0.45 tiles, which is past the owner's own rule, and the rescue is no longer needed now that a step may
-                    // **touch** a wall (D306): the carrier walks the last stretch below and banks at it.
-                    let at_the_wall = gap.is_some_and(|gap| gap <= radius + delta.raw());
+                    // **The fence, the yard, and nothing looser** (0029). The quarter-tile rescue D313 cut is not
+                    // restored with it: a step may **touch** a wall (D306), so the carrier walks the last stretch
+                    // below and banks at it.
+                    let in_yard = self
+                        .footprint_rect(drop)
+                        .is_some_and(|(ax, ay, wide, tall)| {
+                            here.0 >= ax
+                                && here.0 < ax.saturating_add(wide)
+                                && here.1 >= ay
+                                && here.1 < ay.saturating_add(tall)
+                                && self.tile_walkable(here.0, here.1)
+                        });
+                    let at_the_wall = gap.is_some_and(|gap| gap <= radius) || in_yard;
                     if at_the_wall {
                         work.deposits.push(entity.id);
                         (Fixed::ZERO, Fixed::ZERO)
                     } else {
-                        // **A carrier with no waypoint aims at the yard, not at the building's anchor** (D200). The anchor
-                        // is blocked ground, so stepping at it is refused for ever: measured, a loaded carrier at
-                        // `(11.85, 21.14)` in `Return` for **400,000 ticks** with ten units in his hands, the bank stuck at
-                        // 790 of 900. `approach_tile` is the walkable tile beside the footprint - it exists for exactly this.
-                        // **The last stretch is walked to the wall, not to a tile centre** (D246). A tile centre beside a
-                        // footprint is half a tile from it, so a carrier aiming at one can never come within his own radius -
-                        // measured, one carrier never banked at all in 400,000 ticks (`research::
-                        // two_players_can_be_different_civilisations`, the bank stuck at 890 of 900).
+                        // **The whole walk aims at the nearest wall point** (0029). The plan above and the re-plan
+                        // below both end at the footprint grown by the carrier's own radius, clamped to the wall -
+                        // never at a yard-tile centre and never at the blocked anchor - so the last stretch is not
+                        // special: a spent route still walks at the wall.
                         let next = self.next_waypoint(entity.id).unwrap_or_else(|| {
                             self.wall_point(entity.position, drop, radius)
                                 .unwrap_or(target)

@@ -228,6 +228,30 @@ fn a_man_with_no_square_takes_the_next_tree_of_the_same_column() {
         overlap_takes, 0,
         "MEASURED the arrival took on a held place on {overlap_takes} ticks instead of leaving for the free tree"
     );
+    // Liveness is event-based, not tick-based (0029 phase note): the return home now aims at the nearest
+    // wall instead of detouring to the anchor, so a trip is ~85 ticks shorter and a fixed 2,000-tick window
+    // can land mid-Return on a later trip. Wait for the bank - the Return-to-Gather turn only a deposit
+    // makes - then read the node.
+    let mut banked = false;
+    for _ in 0..2_000 {
+        let returning = crowd
+            .world
+            .entity(crowd.newcomer)
+            .is_some_and(|entity| matches!(entity.task, Task::Return { .. }));
+        crowd.world.step().expect("a tick");
+        let gathering = crowd
+            .world
+            .entity(crowd.newcomer)
+            .is_some_and(|entity| matches!(entity.task, Task::Gather { .. }));
+        if returning && gathering {
+            banked = true;
+            break;
+        }
+    }
+    assert!(
+        banked,
+        "MEASURED the man refused a square never banked a load in 4,000 ticks"
+    );
     let entity = crowd
         .world
         .entity(crowd.newcomer)
@@ -238,7 +262,7 @@ fn a_man_with_no_square_takes_the_next_tree_of_the_same_column() {
     let node = match task {
         Task::Gather { node, .. } => node,
         other => panic!(
-            "MEASURED the man refused a square is not gathering at all after 2,000 ticks: {other:?} at ({:.3},{:.3})",
+            "MEASURED the man refused a square is not gathering at all after the bank: {other:?} at ({:.3},{:.3})",
             at.0.raw() as f64 / scale as f64,
             at.1.raw() as f64 / scale as f64
         ),

@@ -345,8 +345,10 @@ impl World {
                 && target != id
                 && let Some(entity) = self.find(id)
                 && let Some(contact) = {
-                    // Unified touch B, Move-only: a walk at a building kisses its pillow - face or
-                    // rounded corner - while every other task keeps the box cut.
+                    // The kiss stays Move-scoped (0029 evaluation 2026-12-11): a walk at a building kisses
+                    // its pillow - face or rounded corner - while every other task keeps the box cut. Unifying
+                    // it stranded the scenario spearman on the arc outside box contact, where melee never
+                    // reaches (D142 box-to-box): measured, the enemy town centre kept 2400 of 2400 health.
                     let pillow = matches!(entity.task, Task::Move { .. })
                         && self
                             .find(target)
@@ -555,11 +557,12 @@ impl World {
         }
         // Only the tasks that walk on a point of their own need this: `Gather` and `Build` have no `to`, and
         // when their route is spent they do not walk either (`motion_of` answers `next_waypoint` alone, so a spent route is
-        // no delta and the body stands), which leaves nothing for a re-plan to steer. A carrier walks at his yard with no
-        // route at all, so a wall in his lane - a castle the test placed after the order, a farm the game grew around
-        // him - holds him for the rest of the match: measured, a loaded woodcutter pressed a castle footprint for
-        // 400,000 ticks with the bank stuck at 100 of 400. His goal is his drop site, and the arm walks the wall, not
-        // the anchor, so a route that leads beside it is a route he can finish.
+        // no delta and the body stands), which leaves nothing for a re-plan to steer. A carrier walks at his wall
+        // point with no route at all, so a wall in his lane - a castle the test placed after the order, a farm
+        // the game grew around him - holds him for the rest of the match: measured, a loaded woodcutter pressed
+        // a castle footprint for 400,000 ticks with the bank stuck at 100 of 400. His goal is the nearest point
+        // on the footprint grown by his own radius (0029), and the arm walks the wall, not the anchor, so a
+        // route that leads beside it is a route he can finish.
         //
         // **A spent gather walks at his node, a spent builder at his site** (ADR 0026, U38-A try 3: one walk).
         // Try 2's spent-push refusal strands a stood queue when the route is gone: the stand is recorded but the
@@ -571,9 +574,8 @@ impl World {
             Task::Move { to, .. } | Task::Hunt { to } => Some(to),
             Task::Return { drop, .. } => {
                 let here = self.position(id)?;
-                self.approach_tile(self.tile_of(here), drop)
-                    .map(|tile| self.tile(tile))
-                    .or_else(|| self.position(drop))
+                let radius = self.body_radius(self.find(id).and_then(|entity| entity.unit));
+                self.wall_point(here, drop, radius)
             }
             _ => None,
         }
@@ -615,8 +617,9 @@ impl World {
         }
         let own = self.body_radius(entity.unit);
         let target = Self::order_target(entity);
-        // Unified touch B, Move-only: a walk at a building touches its pillow - face or rounded corner -
-        // not its grown boxes, so rounding a box corner is a graze and only the disc-tangent kiss arrives.
+        // A walk at a building touches its pillow - face or rounded corner - not its grown boxes, so
+        // rounding a box corner is a graze and only the disc-tangent kiss arrives. The kiss stays
+        // Move-scoped (0029 evaluation 2026-12-11, as above). Every other task and target keeps the box test.
         let pillow = matches!(entity.task, Task::Move { .. })
             && target.is_some_and(|thing| {
                 thing != id
@@ -736,7 +739,22 @@ impl World {
             return Some(StepDecision::WaitBlocked);
         }
         if touches_target {
-            return Some(StepDecision::WaitTarget);
+            // **A carrier does not stop a step short of the fence** (0029). His arrival is the bank, not the
+            // touch: a landing that only touches the drop building is taken, the cut owns the contact on the
+            // way in, and the deposit owns the arrival. Standing on the touch instead strands him a step short
+            // with a full load - measured, a carrier at **4,741 raw** off a **4,000** fence for the match.
+            // Return-scoped: Move still ends its walk on the touch, and every other task stops where its own
+            // arrival rule already stops it.
+            let home = matches!(entity.task, Task::Return { .. })
+                && target.is_some_and(|thing| {
+                    thing != id
+                        && self
+                            .find(thing)
+                            .is_some_and(|thing| thing.kind == EntityKind::Building)
+                });
+            if !home {
+                return Some(StepDecision::WaitTarget);
+            }
         }
         // 2. **The ground.** Impassable terrain is the game's **point test** (`FUN_008aa480` - a tile, no radius), which is
         //    what `tile_walkable` answers. The *things* on the ground are **boxes**, and the mover's box may not enter them
@@ -765,9 +783,9 @@ impl World {
         // radius is half a tile still has to fit a lane one tile wide. P3 therefore lands with the plan/step agreement, and the
         // one-tile-gap fixture has to stay green through it.
         if let Some(ground) = self.ground.as_ref() {
-            // Unified touch B, Move-only: the target building's own tiles read through the pillow -
-            // the outer corner squares are walkable advance, not penetration - while every other
-            // object keeps the box test, so a tree beside the house still refuses. Either ruler
+            // The kiss stays Move-scoped (0029 evaluation 2026-12-11): the target building's own tiles read
+            // through the pillow - the outer corner squares are walkable advance, not penetration - while
+            // every other object keeps the box test, so a tree beside the house still refuses. Either ruler
             // going deeper refuses the step.
             let skip: Vec<(u16, u16)> = if pillow {
                 target

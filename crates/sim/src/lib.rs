@@ -3103,6 +3103,10 @@ impl World {
             // it is a building - so every search that ends there fails, the route's stalls run out, and the man waits for
             // the match: measured, a full-handed carrier at `(11.850,21.139)` in `WaitGround` for 400,000 ticks while the
             // bank held 790 of 900. `approach_tile` names the walkable tile beside the footprint.
+            // (0029 keeps this exclusion pin on the yard even though the plan, re-plan and step walk at the
+            // wall: the exclusion system hands walkable tiles to attackers, and a wall tile on the grown
+            // boundary would evict them from the ring - measured, the scenario spearman stranded a quarter
+            // tile short of the enemy town centre.)
             Task::Return { drop, .. } => {
                 let at = self.find(drop)?.position;
                 let tile = self.tile_of(at);
@@ -3778,9 +3782,10 @@ impl World {
     /// ends. So the step is **cut at the face** - *"Setting position to exact waypoint"* - which is also the number the owner's
     /// saves measure: `0.70` from a tile's centre is exactly `0.5 + 0.2`, the body's radius against the border.
     ///
-    /// `pillow` is unified touch B, Move-only: the keep-out is each solid tile grown by the mover's radius with
-    /// quarter-circle corners, so a corner approach kisses the arc (disc-tangent) instead of stopping a box-corner
-    /// short. Face entries cut exactly where they always did. Every other task keeps the box cut.
+    /// `pillow` is unified touch, Move-scoped (0029 evaluation 2026-12-11): the keep-out is each solid
+    /// tile grown by the mover's radius with quarter-circle corners, so a corner approach kisses the arc
+    /// (disc-tangent) instead of stopping a box-corner short. Face entries cut exactly where the box cut
+    /// always did. Non-building targets and non-Move tasks keep the box cut.
     ///
     /// `None` when the step would not end inside any of the target's solid boxes - a builder walking onto a farm plot or an
     /// untouched foundation is not touching anything, because nothing there is solid.
@@ -5025,10 +5030,8 @@ impl World {
 
     /// **Whether a unit is on or beside a building's ground.** The anchor is a blocked tile in the middle of the diamond,
     /// so "how far from the anchor" answers a question nobody asked: a villager handing in from a town centre's yard is
-    /// two tiles from the anchor and stands *on* the building. Without this, widening the approach (see `approach_tile`)
-    /// walked carriers into the yard and then refused to bank them there - the economy lost a third of its size and the
-    /// acceptance match stopped being won (measured: 176 entities won at HEAD, 127 entities drawn with the approach
-    /// alone).
+    /// two tiles from the anchor and stands *on* the building. The yard banks where he stands (0029); the wall below
+    /// is where the walk aims.
     /// **The point where a body of `radius` touches this building's wall**, nearest to `from`: the footprint grown by
     /// the radius, clamped. A tile centre beside a footprint is **half a tile** from the wall, so a carrier aiming at one
     /// can never come within his own radius of it (D246).
@@ -5101,6 +5104,8 @@ impl World {
     /// not exist: the walkable tiles of the footprint come first (a town centre's yard), then the ring touching the
     /// footprint. Without this, a carrier standing on the far side of its own barracks was told there was no route home
     /// and stood holding its load for the rest of the match - every acceptance run's last refusal, and six red tests.
+    /// (0029 walks the Return at the wall point above; this stays as the exclusion pin `goal_of` reads, so the
+    /// wall aim never evicts an attacker from the ring.)
     fn approach_tile(&self, from: (u16, u16), building: EntityId) -> Option<(u16, u16)> {
         let entity = self.find(building)?;
         let tiles = self.build_site_tiles(entity.unit.unwrap_or(0), self.tile_of(entity.position));

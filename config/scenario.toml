@@ -141,7 +141,10 @@ target = "enemy_town_center"
 # --- player 2: the scripted opponent --------------------------------------------------------------
 
 # Two villagers on wood (so the opponent is doing something real), a house, and then they are left
-# in place to be attacked.
+# in place to be attacked. The stops land while the villagers are still on their first fill at the
+# wood - before anyone has banked anything, so the freeze point is identical however the returns
+# time afterwards (0029): a mid-cycle stop parks a carrier beside the town centre's wall, where it
+# covers the attacker's stand ring and the walk ends a step short with no replan to save it.
 [[step]]
 at_seconds = 5.0
 player = 2
@@ -164,13 +167,19 @@ villager = 2
 resource = "wood"
 
 [[step]]
-at_seconds = 460.0
+at_seconds = 25.0
 player = 2
 kind = "stop"
 villager = 0
 
 [[step]]
-at_seconds = 461.0
+at_seconds = 26.0
 player = 2
 kind = "stop"
 villager = 1
+
+[[step]]
+at_seconds = 425.0
+player = 2
+kind = "stop"
+villager = 2
