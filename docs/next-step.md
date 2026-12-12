@@ -1,3 +1,9 @@
+# OPEN — ADR 0030 signed 2026-12-12, implementation parked until owner requests it
+
+**Where this stands:** ADR 0030 (`docs/adr/0030-construction-repair-seating.md`) signed; sign-off note `docs/reviews/2026-12-12-0030-signoff.md`. No MANIFEST row, no bank deletion (new rule). Landing checklist open; first slice starts only on owner request via build-review-loop.
+
+**Next:** on owner request, slice 1 RED fixtures (ring-kiss construct, yard repair, flip + flee + idle, obstruction pause + single error + auto-resume, farm on-top + single gatherer) then RED→GREEN rounds (max 5), gates per landing checklist, review note with Performance + Stability per slice.
+
 # OPEN — unified touch B follow-ups: forest/water, Return rest-position (next)
 
 **Where this stands:** Buildings Move-only LANDED (`8d08d9f` + react `8ede8ac`, not yet pushed). Forest/water Trunk-wins + water-depth and `Return` walk-to-touch-then-bank with `dropoff` re-prove are next, separately.
