@@ -1116,10 +1116,42 @@ fn a_second_builder_is_worth_a_third_of_the_first() {
     for hands in 1..=3usize {
         let mut world = seeded(&fx);
         let site = (20, 20);
-        // Hands in place before the order: each stands on a free tile beside the site's 2x2, so none of them walks.
+        // Hands in place before the order, each kissing the site's west fence, so none of them walks.
+        // (0030 slice 1: work counts only at the outside fence-kiss, and these hands have no speed to walk
+        // there with - so the fixture seats them at the kiss rather than on the tiles beside the site.)
+        let scale = world.scale();
+        let probe = EntityId(9_499);
+        world
+            .submit_checked(Command::Spawn {
+                id: probe,
+                player: 1,
+                kind: EntityKind::Unit,
+                unit: Some(83),
+                position: (
+                    ruage_fixed::Fixed::from_raw(19 * scale),
+                    ruage_fixed::Fixed::from_raw(20 * scale),
+                ),
+                speed: ruage_fixed::Fixed::ZERO,
+                hp: 25,
+                amount: 0,
+            })
+            .expect("a probe for the hand's own radius");
+        world.step().expect("the probe arrives");
+        let radius = world.body_radius_of(probe);
+        assert!(
+            radius > 0 && radius * 2 <= 15_000,
+            "the test's own premise is wrong: unit 83 carries body radius {radius}, which no three-abreast kiss seating fits"
+        );
+        world
+            .submit_checked(Command::Delete {
+                player: 1,
+                entity: probe,
+            })
+            .expect("the probe is deleted");
+        world.step().expect("step");
         let mut builders = Vec::new();
-        // All three on the site's west side, each touching the 2x2 footprint, so nobody walks during the measurement.
-        for (index, tile) in [(19, 19), (19, 20), (19, 21)]
+        // All three on the site's west side, each kissing the 2x2 footprint, so nobody walks during the measurement.
+        for (index, dy) in [5_000i64, 20_000, 35_000]
             .into_iter()
             .enumerate()
             .take(hands)
@@ -1132,8 +1164,8 @@ fn a_second_builder_is_worth_a_third_of_the_first() {
                     kind: EntityKind::Unit,
                     unit: Some(83),
                     position: (
-                        ruage_fixed::Fixed::from_raw(i64::from(tile.0) * world.scale()),
-                        ruage_fixed::Fixed::from_raw(i64::from(tile.1) * world.scale()),
+                        ruage_fixed::Fixed::from_raw(20 * scale - radius),
+                        ruage_fixed::Fixed::from_raw(20 * scale + dy),
                     ),
                     speed: ruage_fixed::Fixed::ZERO,
                     hp: 25,

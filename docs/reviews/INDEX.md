@@ -2,13 +2,14 @@
 
 # Review notes
 
-**401 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**402 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-12-12 (1)
+## 2026-12-12 (2)
 
 - **2026-12-12 — ADR 0030 sign-off (construction/repair seating, docs-only)** — `2026-12-12-0030-signoff.md` · Slice: sign ADR 0030 (docs/adr/0030-construction-repair-seating.md). No prod, no test, no config change. Implementation explicitly parked until the owner ...
+- **2026-12-12 — ADR 0030 slice 1: outside fence-kiss construction tick (build-review-loop round 2, AGREE)** — `2026-12-12-0030-slice1-fence-kiss.md` · Slice: non-farm construction work accrues only from the outside fence-kiss — builder centre outside the footprint and gap-to-footprint within his own body ...
 
 ## 2026-12-11 (5)
 

@@ -40,6 +40,36 @@ impl World {
         // closes is solid for them.
         self.step_gates();
         self.move_bodies(std::mem::take(&mut work.deltas))?;
+        // **Spent build routes go here, with the seats**: `decide` only reads, so a builder who stepped out of an
+        // overlap asks for the drop and the next tick's legs follow the live route - or ask for a kiss route -
+        // rather than a stale waypoint.
+        for id in std::mem::take(&mut work.drop_routes) {
+            self.paths.remove(&id);
+        }
+        // **Kiss routes go here, like the seats**: the wall point becomes the route's goal after the movement
+        // pass, and the waypoint path lands on it exactly and stops. No write: the man walks there.
+        for (id, point) in std::mem::take(&mut work.kiss_routes) {
+            let from = match self.find(id).map(|entity| entity.position) {
+                Some(from) => from,
+                None => continue,
+            };
+            if from == point {
+                continue;
+            }
+            match self.plan_path(Some(id), from, point) {
+                Ok(route) if !route.is_empty() => {
+                    self.put_route(
+                        id,
+                        crate::Route {
+                            points: route,
+                            ..crate::Route::default()
+                        },
+                    );
+                }
+                // Already there, or no walk answers it: stand and let the wait arm own the meeting.
+                _ => {}
+            }
+        }
         // **A seat is walked, not placed** (ADR 0027 amendment 2026-12-11). No position write answers an
         // arrival: the seat is a walk goal, and the route carries the man there over the coming ticks through
         // the normal walk - refusal, pause, and re-plan round - with the step gate owning every leg. A far seat
@@ -1441,13 +1471,20 @@ impl World {
                     // **Never from inside the footprint** otherwise, however close it is: the reach term is measured from
                     // the nearest footprint tile, which is zero for a builder standing on the site - and a body whose
                     // circle overlaps the edge is not clear of the wall the first stroke is about to raise.
+                    // **At the outside fence-kiss and nowhere further out** (0030 slice 1): the gap to the
+                    // footprint within his own radius, with no step of slack and no tile-adjacency or reach-term
+                    // rescue. The old clause let a builder start a house from a tile away, and the first stroke
+                    // then raised the wall through his own body (D250). The lower bound stays: a disc overlapping
+                    // the edge is not clear of that same wall, and the site-clear gate counts the overlap - work
+                    // from it would accrue nothing and freeze the builder mid-press.
                     let adjacent = match (farm, room) {
                         (true, Some((inset, _))) => inset >= radius,
                         (false, Some((_, apart))) => {
                             !inside
                                 && apart >= radius
-                                && ((gap.0 <= 1 && gap.1 <= 1)
-                                    || gap_x * gap_x + gap_y * gap_y <= reach * reach)
+                                && self
+                                    .footprint_gap(entity.position, site)
+                                    .is_some_and(|gap| gap <= radius)
                         }
                         (_, None) => {
                             !inside
@@ -1480,6 +1517,12 @@ impl World {
                             // **The shortest way out**, one tile past the nearest edge. A builder left standing on the
                             // site would never start it, and the route it walked is spent, so this has to be a place
                             // rather than a waypoint.
+                            // **A spent route is dropped, not followed.** The order-time route aimed at a standoff the
+                            // overlap has already answered: keeping it lets a stale waypoint fight the step-out, one
+                            // tick east toward the waypoint and one west toward the way out, straddling the kiss for
+                            // ever (measured, 949 ticks each way with the same two positions). `decide` only reads,
+                            // so the drop rides `TickWork` and lands after the movement pass, beside the seats.
+                            work.drop_routes.push(entity.id);
                             // **Disc-overlapping counts as on it** (owner 2026-12-07 stop-at-contact fallout): the tile
                             // rule says outside while the disc crosses the edge, and walking at the anchor from there
                             // only presses deeper - measured, a builder orbiting his anchor 58 raw out for 2,400 ticks.
@@ -1490,8 +1533,21 @@ impl World {
                                 }
                                 None => target,
                             }
+                        } else if let Some(point) = self.next_waypoint(entity.id) {
+                            // A live route walks first: the movement pass lands on its waypoints exactly, which a
+                            // raw aim cannot do (D279 stretches a task aim back to a whole step).
+                            point
+                        } else if let Some(kiss) = self.wall_point(entity.position, site, radius) {
+                            // **The kiss rides a route.** No waypoints left, so this tick aims at the builder's own
+                            // feet - a stand - while the route is planned below; from the next tick the waypoint
+                            // path lands on the kiss exactly and stops, and the gate above counts the work. A raw
+                            // step here would be stretched to a whole stride and straddle the kiss for ever
+                            // (measured, due east 800 and due west 800 on alternate ticks).
+                            work.kiss_routes.push((entity.id, kiss));
+                            entity.position
                         } else {
-                            self.next_waypoint(entity.id).unwrap_or(target)
+                            // No footprint, no wall point: the legacy walk at the anchor.
+                            target
                         };
                         let (dx, dy) = step_towards(entity.position, next, delta.raw());
                         (Fixed::from_raw(dx), Fixed::from_raw(dy))
@@ -2037,6 +2093,14 @@ struct TickWork {
     /// carries the man there over the coming ticks. Never a write: a one-tick teleport across a body is the jump this
     /// file bans.
     seats: Vec<(EntityId, (Fixed, Fixed))>,
+    /// **Routes the build step-out spent** (0030 slice 1): a builder Overlapping the edge keeps an order-time route
+    /// whose next waypoint fights the way out, straddling the kiss for ever. `decide` only reads, so the drop rides
+    /// here and lands after the movement pass; the next leg re-aims at the wall point and lands on the kiss.
+    drop_routes: Vec<EntityId>,
+    /// **Kiss routes a builder asked for** (0030 slice 1): the wall point his last leg walks to. Applied like the
+    /// seats - planned after the movement pass, so the waypoint path lands on the kiss exactly and stops. A raw aim
+    /// cannot land it (D279 stretches a task aim back to a whole stride); the route can. Never a write.
+    kiss_routes: Vec<(EntityId, (Fixed, Fixed))>,
     /// **Ignore-row marks the gather action recorded** (U35): `(mover, bit, set)`. Applied after the loop like the
     /// seats, because `decide` reads the world and never writes it. Bit meanings UNREAD — recorded, not consulted.
     ignore_marks: Vec<(EntityId, u32, bool)>,

@@ -818,3 +818,211 @@ fn look_away(world: &mut World, player: u8, tile: (u16, u16)) {
         .expect("the watcher is deleted");
     world.step().expect("step");
 }
+
+/// A unit at an exact raw position, for seating a builder a measured distance from a wall: the tile-centre `unit`
+/// cannot land one step off the kiss.
+fn unit_at(world: &mut World, player: u8, role_name: &str, at: (i64, i64)) -> EntityId {
+    let scale = world.scale();
+    let id = EntityId(fresh_id(world));
+    let unit = world
+        .role_unit(role_name)
+        .unwrap_or_else(|| panic!("{role_name}"));
+    world
+        .submit_checked(Command::Spawn {
+            id,
+            player,
+            kind: EntityKind::Unit,
+            unit: Some(unit),
+            position: (Fixed::from_raw(at.0), Fixed::from_raw(at.1)),
+            speed: Fixed::parse("1.2", scale).expect("a walkable speed"),
+            hp: 25,
+            amount: 0,
+        })
+        .expect("spawn unit");
+    world.step().expect("step");
+    id
+}
+
+/// **ADR 0030 slice 1, pin (a): one step beyond the outside fence-kiss, no work in one tick.**
+///
+/// A non-farm builder whose centre stands one tick's walk past his own radius from the footprint walks that tick
+/// instead of accruing: work counts only at the kiss (gap within his own radius), never from further out, however
+/// tile-adjacent. The walk itself obeys the speed gate, and nothing is placed.
+#[test]
+fn non_farm_work_waits_one_step_beyond_the_fence_kiss() {
+    let Some(mut world) = world() else { return };
+    explore(&mut world, 1, (9, 7));
+    let scale = world.scale();
+    // The house the order will raise is 2x2 at (8, 6): its east wall is the line x = 10 tiles.
+    let probe = unit(&mut world, 1, "villager", (5, 6));
+    let radius = world.body_radius_of(probe);
+    assert!(
+        radius > 0,
+        "the test's own premise is wrong: the villager carries no body radius, so no kiss can be seated"
+    );
+    // One tick's walk at the spawned speed (tick rate 20 Hz, the same divisor the step uses).
+    let step = Fixed::parse("1.2", scale).expect("a walkable speed").raw() / 20;
+    world
+        .submit_checked(Command::Delete {
+            player: 1,
+            entity: probe,
+        })
+        .expect("the probe is deleted");
+    world.step().expect("step");
+    // One step past the kiss, east of the wall and mid-height, so the nearest wall point is straight west.
+    let builder = unit_at(
+        &mut world,
+        1,
+        "villager",
+        (10 * scale + radius + step, 7 * scale + scale / 2),
+    );
+    assert_eq!(
+        world.tile_of_position(
+            world
+                .position(builder)
+                .expect("the builder is in the world")
+        ),
+        (10, 7),
+        "the test's own premise is wrong: the builder is not on the tile touching the footprint"
+    );
+    let house = role(&world, "house");
+    world
+        .submit_checked(Command::Build {
+            villager: builder,
+            unit: house,
+            at: (8, 6),
+        })
+        .expect("a house foundation");
+    world.step().expect("the order lands");
+    let site = site_at(&world, (8, 6)).expect("the foundation");
+    let before = progress(&world, site);
+    let was = world
+        .position(builder)
+        .expect("the builder is in the world");
+    world.step().expect("step");
+    // No work from past the kiss, however tile-adjacent.
+    assert_eq!(
+        progress(&world, site),
+        before,
+        "a builder one step beyond his own radius worked a non-farm tick: work accrues from past the fence-kiss"
+    );
+    // But he walked, within one step: a seat is a walked walk-goal, never a position write.
+    let now = world
+        .position(builder)
+        .expect("the builder is still in the world");
+    let moved = (now.0.raw() - was.0.raw())
+        .abs()
+        .max((now.1.raw() - was.1.raw()).abs());
+    assert!(
+        moved > 0,
+        "the builder past the kiss neither worked nor walked: he idles where no seat reaches"
+    );
+    assert!(
+        moved <= step,
+        "the walk-to-seat leg moved {moved} raw units in one tick, and his speed allows {step}: a position write"
+    );
+}
+
+/// **ADR 0030 slice 1, pin (b): at the outside fence-kiss, work counts.**
+///
+/// The same builder with his centre exactly his own radius off the wall accrues: the kiss is inside the gate, and
+/// the tightening must not strand a correctly seated builder.
+#[test]
+fn non_farm_work_counts_at_the_outside_fence_kiss() {
+    let Some(mut world) = world() else { return };
+    explore(&mut world, 1, (9, 7));
+    let scale = world.scale();
+    let probe = unit(&mut world, 1, "villager", (5, 6));
+    let radius = world.body_radius_of(probe);
+    assert!(
+        radius > 0,
+        "the test's own premise is wrong: the villager carries no body radius, so no kiss can be seated"
+    );
+    world
+        .submit_checked(Command::Delete {
+            player: 1,
+            entity: probe,
+        })
+        .expect("the probe is deleted");
+    world.step().expect("step");
+    // The kiss itself: one radius off the east wall, mid-height, tile-adjacent and outside.
+    let builder = unit_at(
+        &mut world,
+        1,
+        "villager",
+        (10 * scale + radius, 7 * scale + scale / 2),
+    );
+    assert_eq!(
+        world.tile_of_position(
+            world
+                .position(builder)
+                .expect("the builder is in the world")
+        ),
+        (10, 7),
+        "the test's own premise is wrong: the builder is not on the tile touching the footprint"
+    );
+    let house = role(&world, "house");
+    world
+        .submit_checked(Command::Build {
+            villager: builder,
+            unit: house,
+            at: (8, 6),
+        })
+        .expect("a house foundation");
+    world.step().expect("the order lands");
+    let site = site_at(&world, (8, 6)).expect("the foundation");
+    let mut started = false;
+    for _ in 0..10 {
+        world.step().expect("step");
+        if progress(&world, site).is_some_and(|ticks| ticks > 0) {
+            started = true;
+            break;
+        }
+    }
+    assert!(
+        started,
+        "a builder kissing the outer fence from outside did no work in ten ticks: the gate strands a seated builder"
+    );
+}
+
+/// **ADR 0030 slice 1, pin (c): the farm arm is untouched — on top still counts.**
+///
+/// A farm builder standing on the plot accrues; slice 1 changes only the non-farm arm, and this pin fails if it
+/// touches anything else.
+#[test]
+fn farm_work_still_counts_on_top_of_the_plot() {
+    let Some(mut world) = world() else { return };
+    // A farm at (6, 6): a 3x3 plot over tiles 6..=8. The builder seeds it standing on it.
+    let builder = unit(&mut world, 1, "villager", (7, 7));
+    assert_eq!(
+        world.tile_of_position(
+            world
+                .position(builder)
+                .expect("the builder is in the world")
+        ),
+        (7, 7),
+        "the test's own premise is wrong: the builder is not on the plot"
+    );
+    let farm = role(&world, "farm");
+    world
+        .submit_checked(Command::Build {
+            villager: builder,
+            unit: farm,
+            at: (6, 6),
+        })
+        .expect("a farm plot");
+    world.step().expect("the order lands");
+    let site = site_at(&world, (6, 6)).expect("the plot");
+    let mut started = false;
+    for _ in 0..30 {
+        world.step().expect("step");
+        if progress(&world, site).is_some_and(|ticks| ticks > 0) {
+            started = true;
+            break;
+        }
+    }
+    assert!(
+        started,
+        "a farm builder standing on the plot did no work in thirty ticks: slice 1 touched the farm arm"
+    );
+}

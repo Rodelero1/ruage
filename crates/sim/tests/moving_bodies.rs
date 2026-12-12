@@ -74,7 +74,43 @@ fn a_standing_body_with_a_route_is_planned_round() {
     let Some(mut world) = fresh() else { return };
     let scale = world.scale();
     let (x, y) = lane(&world);
-    let builder = a_villager(&mut world, (x, y), Fixed::from_raw(scale * 12 / 10));
+    // The builder kisses the site's west fence from the first tick (0030 slice 1: work counts only at the
+    // outside fence-kiss), so the Build arm answers "adjacent" at once, he never walks, and the route the
+    // order planned is never spent. His radius comes from content, read off a probe, never hardcoded.
+    let probe = a_villager(&mut world, (x, y), Fixed::from_raw(scale * 12 / 10));
+    let radius = world.body_radius_of(probe);
+    assert!(
+        radius > 0,
+        "the test's own premise is wrong: the villager carries no body radius, so no kiss can be seated"
+    );
+    world
+        .submit_checked(Command::Delete {
+            player: 1,
+            entity: probe,
+        })
+        .expect("the probe is deleted");
+    world.step().expect("step");
+    let builder = {
+        let id = next_id(&world);
+        let villager = world.role_unit("villager").expect("a villager role");
+        world
+            .submit_checked(Command::Spawn {
+                id,
+                player: 1,
+                kind: EntityKind::Unit,
+                unit: Some(villager),
+                position: (
+                    Fixed::from_raw((x + 1) * scale - radius),
+                    Fixed::from_raw(y * scale + scale / 2),
+                ),
+                speed: Fixed::from_raw(scale * 12 / 10),
+                hp: 25,
+                amount: 0,
+            })
+            .expect("a villager at the kiss");
+        world.step().expect("the villager lands");
+        id
+    };
 
     // A site one tile east of the builder: its footprint is beside him, so the Build arm answers "adjacent" from the
     // first tick and the route the order planned is never spent.
@@ -145,7 +181,7 @@ fn a_standing_body_with_a_route_is_planned_round() {
         }
     }
     println!(
-        "builder stands at {standing_at:?} (tile centre {x},{y}); walker overlapped him for {overlap_ticks} ticks, \
+        "builder stands at {standing_at:?} (kissing the site's west fence from tile {x},{y}); walker overlapped him for {overlap_ticks} ticks, \
          closest axis gap {closest} raw of reach {reach}"
     );
     assert_eq!(

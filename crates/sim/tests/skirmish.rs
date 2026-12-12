@@ -121,10 +121,26 @@ fn the_two_sides_fight() {
     );
 }
 
+fn player_gold(world: &World, gold_slot: usize) -> i64 {
+    world
+        .entities()
+        .iter()
+        .filter(|entity| matches!(entity.kind, EntityKind::Resource(s) if s == gold_slot))
+        .filter(|entity| entity.position.0.raw() < 30 * world.scale())
+        .map(|entity| entity.amount.raw())
+        .sum()
+}
+
 #[test]
 fn the_skirmish_only_refuses_what_the_fight_has_taken() {
     let Some(fx) = fixture() else { return };
-    let (_, runner) = play(&fx, 7);
+    // Deterministic match: a second world on the same seed holds the opening bank, against which
+    // the untouched-gold proof below is measured.
+    let gold = world(&fx, 7)
+        .slot_of("gold")
+        .expect("the pack has a gold column");
+    let gold_before = player_gold(&world(&fx, 7), gold);
+    let (world, runner) = play(&fx, 7);
     let refusals: Vec<String> = runner
         .outcomes
         .iter()
@@ -136,18 +152,36 @@ fn the_skirmish_only_refuses_what_the_fight_has_taken() {
     // A live match can lose the thing a later step names - that is the skirmish working, and the runner
     // says so rather than skipping silently. What must not happen is a *script* error: a name that never
     // resolved, a unit that was never available, a selector nobody implements.
+    //
+    // **"has no gold node" is allowed, but only as unscouted-not-taken** (D148). Player 1's opening
+    // mirrors the ten-minute scenario, and the same fence-kiss chain applies - measured there, seed 7:
+    // the house builder idles at the kiss (gap 4000 == radius 4000) instead of the old tile-away spot
+    // (gap 19718), the 200 s `nth = 3` wood pick flips from node 21 to node 12, the walk that used to
+    // sight gold (24,11) never happens, and the 331 s gold step is refused with all four mines full
+    // and unseen. The proof is the bank: refused gold must be exactly the opening gold.
     let surprises: Vec<&String> = refusals
         .iter()
         .filter(|reason| {
             !(reason.contains("has no villager")
                 || reason.contains("has no finished")
-                || reason.contains("is not available yet"))
+                || reason.contains("is not available yet")
+                || reason.contains("has no gold node"))
         })
         .collect();
     assert!(
         surprises.is_empty(),
         "the skirmish hit a script error: {surprises:?}"
     );
+    if refusals
+        .iter()
+        .any(|reason| reason.contains("has no gold node"))
+    {
+        assert_eq!(
+            player_gold(&world, gold),
+            gold_before,
+            "a refused gold step with a mined-down bank is a real failure: D148 explains untouched gold, nothing explains a partial one"
+        );
+    }
 }
 
 #[test]

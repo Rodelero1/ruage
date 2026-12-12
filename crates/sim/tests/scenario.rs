@@ -86,6 +86,16 @@ fn world(fx: &Fixture, seed: u64) -> World {
     world
 }
 
+fn player_gold(world: &World, gold_slot: usize) -> i64 {
+    world
+        .entities()
+        .iter()
+        .filter(|entity| matches!(entity.kind, EntityKind::Resource(s) if s == gold_slot))
+        .filter(|entity| entity.position.0.raw() < 30 * world.scale())
+        .map(|entity| entity.amount.raw())
+        .sum()
+}
+
 /// Run a scenario and collect what the world looked like at the end, plus the step outcomes.
 fn play(fx: &Fixture, text: &str, seed: u64) -> (World, Runner) {
     let scenario = load_scenario_str(text, "<scenario>").expect("the scenario parses");
@@ -166,13 +176,33 @@ resource = "wood"
 fn the_ten_minute_scenario_builds_trains_and_fights() {
     let Some(fx) = fixture() else { return };
     let text = std::fs::read_to_string(repo("config/scenario.toml")).expect("config/scenario.toml");
+    // The match is deterministic, so a second world on the same seed holds the opening bank this
+    // run started from - the number the untouched-gold proof below is measured against.
+    let gold_before = player_gold(&world(&fx, 7), slot("gold"));
     let (world, runner) = play(&fx, &text, 7);
 
-    // **A step may be refused for exactly one reason: the gold ran dry** (D186 addendum 5). The reservation work cut the
-    // acceptance run's repaths from 352 to 62 and its `made_room` events from 226 to 7, so the villagers lose almost no time
-    // walking - and the ten-minute scenario now mines out the near gold before the step that gathers it comes due. That is the
-    // economy being better, not the script being broken, so the depletion is allowed **and proved**: the same gold is checked
-    // to be gone, which is a fact a real failure to run the step could not produce.
+    // **A step may be refused for exactly one reason: the gold was never scouted** (D148: nothing
+    // may use what its player has not scouted). The script never walks a unit over the gold at
+    // (24,11)-(25,12); it free-rode on the old loose reach-parking, and the ADR 0030 fence-kiss took
+    // that walk away - measured, seed 7, scale 20000, villager radius 4000:
+    //
+    // - the house (unit 70) founds on the same tile (21,11) on both trees at tick 2420 and finishes
+    //   ~tick 2955 at 1 builder-tick a tick on both, so no prerequisite build stalls;
+    // - the builder then idles in place (ADR 0030: idle on completion) where he worked: HEAD tile
+    //   (20,13) at (400282,274164), gap 19718 (0.99 tiles, ~5x his radius - the old tile-adjacency
+    //   clause counted it); slice tile (20,13) at (416000,264000), gap 4000 == radius (the kiss
+    //   route lands on the wall point exactly);
+    // - the 200 s step (`gather wood nth = 3`, D138: nth is distance order from the worker) resolves
+    //   from those two spots 0.94 tiles apart and picks two trees: HEAD node 21 at (22,14), slice
+    //   node 12 at (20,15) - the 4th-nearest flips;
+    // - HEAD's walk to node 21 sights gold (24,11),(24,12) ~tick 4050 and all four tiles by 4900;
+    //   the slice's one-tile walk south sights nothing for the whole 600 s (known=false at 6620);
+    // - the 331 s gold step (tick 6620) then Runs on HEAD and is Refused on the slice with the gold
+    //   full (4 x 8000000 = 32000000 raw): a refusal for want of scouting, not of gold.
+    //
+    // The proof below is the inverse of the old depletion proof: a refused gold step must leave the
+    // gold exactly as the match found it. Mined-out-but-refused (partial) or refused-while-scouted
+    // both fail it; a future script that scouts first skips it entirely (`any_refused` is false).
     for (seconds, outcome) in &runner.outcomes {
         match outcome {
             Outcome::Ran => {}
@@ -211,21 +241,16 @@ fn the_ten_minute_scenario_builds_trains_and_fights() {
         }
     }
     let gold_slot = slot("gold");
-    let player_gold_left: i64 = world
-        .entities()
-        .iter()
-        .filter(|entity| matches!(entity.kind, EntityKind::Resource(s) if s == gold_slot))
-        .filter(|entity| entity.position.0.raw() < 30 * world.scale())
-        .map(|entity| entity.amount.raw())
-        .sum();
+    let player_gold_left = player_gold(&world, gold_slot);
     let any_refused = runner
         .outcomes
         .iter()
         .any(|(_, outcome)| matches!(outcome, Outcome::Refused(_)));
     if any_refused {
         assert_eq!(
-            player_gold_left, 0,
-            "a step was refused for want of gold, so player 1's gold must be gone - {player_gold_left} left"
+            player_gold_left, gold_before,
+            "a gold step refused while the gold was being mined - {gold_before} at the opening, {player_gold_left} left: \
+             scouting (D148) explains untouched gold, and depletion explains none, so a partial bank is a real failure"
         );
     }
 
