@@ -2,13 +2,14 @@
 
 # Review notes
 
-**403 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**404 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-12-13 (1)
+## 2026-12-13 (2)
 
 - **2026-12-13 — ADR 0030 slice 2: obstruction pause + walked-flee + single error + auto-resume (build-review-loop round 2, AGREE)** — `2026-12-13-0030-slice2-obstruction.md` · Slice: non-farm foundations pause on every tick while any enemy body, or any un-fled body, stands on or overlaps the solid footprint after the flip. ...
+- **2026-12-13 — idle-jam census: the ring is never-assigned newborns, not bump-to-idle (investigation note, no prod change)** — `2026-12-13-idle-jam-census.md` · Question inherited from the plan checkpoint: villagers going idle after villager-on-villager bumps, anchor "base-AI berry jam at tick ~1600", intended to ...
 
 ## 2026-12-12 (2)
 
