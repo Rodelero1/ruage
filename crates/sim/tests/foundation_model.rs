@@ -1026,3 +1026,522 @@ fn farm_work_still_counts_on_top_of_the_plot() {
         "a farm builder standing on the plot did no work in thirty ticks: slice 1 touched the farm arm"
     );
 }
+
+/// **ADR 0030 slice 2, pin (a): an enemy on the solid site pauses work, with one refusal for the onset.**
+///
+/// After the flip the ground is solid and the gate stays open: while an enemy body stands on the solid footprint no
+/// work tick accrues, the stall reports `SiteNotClear` once for the clear-to-obstructed onset (a hundred more blocked
+/// ticks restamp nothing), and the builder waits rather than walking away or cancelling.
+#[test]
+fn obstruction_enemy_holds_the_solid_site_with_one_refusal() {
+    let Some(mut world) = world() else { return };
+    explore(&mut world, 1, (9, 7));
+    let scale = world.scale();
+    let probe = unit(&mut world, 1, "villager", (5, 6));
+    let radius = world.body_radius_of(probe);
+    assert!(
+        radius > 0,
+        "the test's own premise is wrong: the villager carries no body radius, so no kiss can be seated"
+    );
+    world
+        .submit_checked(Command::Delete {
+            player: 1,
+            entity: probe,
+        })
+        .expect("the probe is deleted");
+    world.step().expect("step");
+    // At the outside fence-kiss, so work starts on an empty site without a walk first.
+    let builder = unit_at(
+        &mut world,
+        1,
+        "villager",
+        (10 * scale + radius, 7 * scale + scale / 2),
+    );
+    let house = role(&world, "house");
+    world
+        .submit_checked(Command::Build {
+            villager: builder,
+            unit: house,
+            at: (8, 6),
+        })
+        .expect("a house foundation");
+    world.step().expect("the order lands");
+    let site = site_at(&world, (8, 6)).expect("the foundation");
+    let mut started = false;
+    for _ in 0..600 {
+        world.step().expect("step");
+        if progress(&world, site).is_some_and(|ticks| ticks > 0) {
+            started = true;
+            break;
+        }
+    }
+    assert!(
+        started,
+        "construction never started on an empty site: the stall below would pin nothing"
+    );
+    // The flip landed with the first stroke: the ghost is solid ground now.
+    for tile in [(8u16, 6u16), (9, 6), (8, 7), (9, 7)] {
+        assert!(
+            !world.tile_walkable(tile.0, tile.1),
+            "the site is worked but {tile:?} is still walkable: the first stroke did not take the ground"
+        );
+    }
+    let held = progress(&world, site).expect("the site is under construction");
+    // An enemy walks onto the solid footprint and stops: enemies are never walked off.
+    let squatter = unit(&mut world, 2, "villager", (9, 6));
+    assert_eq!(
+        world.tile_of_position(
+            world
+                .position(squatter)
+                .expect("the squatter is in the world")
+        ),
+        (9, 6),
+        "the test's own premise is wrong: the enemy is not on the solid footprint"
+    );
+    for _ in 0..10 {
+        world.step().expect("step");
+    }
+    assert_eq!(
+        progress(&world, site),
+        Some(held),
+        "work accrued while an enemy stood on the solid site: obstruction pauses nothing after the flip"
+    );
+    let (_, why, at) = world
+        .last_refusal()
+        .expect("a stalled site must say why it is stalled");
+    assert!(
+        matches!(why, ruage_sim::SimError::SiteNotClear { .. }),
+        "the stall reports {why}, not the site-clear refusal"
+    );
+    // A hundred more blocked ticks: still no work, and the onset is still reported exactly once.
+    for _ in 0..100 {
+        world.step().expect("step");
+        assert_eq!(
+            progress(&world, site),
+            Some(held),
+            "work accrued while the enemy still stood on the solid site"
+        );
+    }
+    assert_eq!(
+        world.last_refusal().map(|(_, _, at)| at),
+        Some(at),
+        "the same stalled site was reported again on a later tick: the log would fill with one line per tick"
+    );
+    // The builder waits it out: still ordered, never retasked, and the site still stands.
+    assert!(
+        world.entity(builder).is_some_and(
+            |entity| matches!(entity.task, ruage_sim::Task::Build { site: at } if at == site)
+        ),
+        "the builder left the site while it was held up: a stall must wait, not walk away"
+    );
+    assert!(
+        world.entity(site).is_some_and(|entity| entity.hp > 0),
+        "the held-up site is gone: an obstructed foundation must pause, never cancel"
+    );
+}
+
+/// **ADR 0030 slice 2, pin (b): a friendly on the ghost is walked off, then idles, and the work completes.**
+///
+/// The first attempt finds a same-side squatter on the walkable ghost, walks it off via the existing step-aside
+/// (a planned walk, every leg within the speed gate - never a position write), and waits. Once the ground is clear
+/// the work auto-resumes from preserved progress and runs to completion; the fled unit ends idle outside the
+/// footprint, and the builder itself is never retasked.
+#[test]
+fn obstruction_friendly_walks_off_then_idles_and_work_completes() {
+    let Some(mut world) = world() else { return };
+    explore(&mut world, 1, (9, 7));
+    let scale = world.scale();
+    let probe = unit(&mut world, 1, "villager", (5, 6));
+    let radius = world.body_radius_of(probe);
+    assert!(
+        radius > 0,
+        "the test's own premise is wrong: the villager carries no body radius, so no kiss can be seated"
+    );
+    world
+        .submit_checked(Command::Delete {
+            player: 1,
+            entity: probe,
+        })
+        .expect("the probe is deleted");
+    world.step().expect("step");
+    let builder = unit_at(
+        &mut world,
+        1,
+        "villager",
+        (10 * scale + radius, 7 * scale + scale / 2),
+    );
+    // A friendly standing on the ghost before the first attempt: tile centre, idle, same side.
+    let squatter = unit(&mut world, 1, "villager", (9, 6));
+    let house = role(&world, "house");
+    let step_len = Fixed::parse("1.2", scale).expect("a walkable speed").raw() / 20;
+    world
+        .submit_checked(Command::Build {
+            villager: builder,
+            unit: house,
+            at: (8, 6),
+        })
+        .expect("a house foundation");
+    world.step().expect("the order lands");
+    let site = site_at(&world, (8, 6)).expect("the foundation");
+    assert_eq!(
+        progress(&world, site),
+        Some(0),
+        "work started with a friendly still on the ghost: the first attempt did not wait"
+    );
+    let footprint = [(8u16, 6u16), (9, 6), (8, 7), (9, 7)];
+    // Flee, wait, resume, finish: progress never goes backwards and the site id never changes.
+    let mut previous = world
+        .position(squatter)
+        .expect("the squatter is in the world");
+    let mut largest = 0i64;
+    let mut last = 0u32;
+    let mut finished = false;
+    for _ in 0..1500 {
+        world.step().expect("step");
+        let now = world
+            .position(squatter)
+            .expect("the squatter is still in the world");
+        let moved = (now.0.raw() - previous.0.raw())
+            .abs()
+            .max((now.1.raw() - previous.1.raw()).abs());
+        largest = largest.max(moved);
+        previous = now;
+        match progress(&world, site) {
+            Some(ticks) => {
+                assert!(
+                    ticks >= last,
+                    "progress went backwards from {last} to {ticks}: a stall must preserve, not reset"
+                );
+                last = ticks;
+                assert!(
+                    world.entity(builder).is_some_and(
+                        |entity| matches!(entity.task, ruage_sim::Task::Build { site: at } if at == site)
+                    ),
+                    "the builder was retasked while waiting for the ground to clear"
+                );
+            }
+            // The construction block is cleared only when the last builder-tick lands: the house stands finished.
+            // Finished, not swept: `progress` reads `None` for a cancelled or swept site too, so the completion
+            // claim names the finished shape — the site still stands, its construction block cleared, health raised.
+            None => {
+                assert!(
+                    world
+                        .entity(site)
+                        .is_some_and(|entity| entity.construction.is_none() && entity.hp > 0),
+                    "progress read None but the site is gone or unbuilt: a stall must pause, never cancel or sweep"
+                );
+                finished = true;
+                break;
+            }
+        }
+    }
+    assert!(
+        finished,
+        "the site never finished: the walked-off friendly held it up for 1500 ticks (progress {last})"
+    );
+    // **A walk, not a placement**, on every leg of the flee: one tick covers at most one step's worth of ground.
+    assert!(
+        largest <= step_len * 2,
+        "the squatter moved {largest} raw units in one tick, and its speed allows {step_len}: it was placed, not walked"
+    );
+    let tile = world.tile_of_position(previous);
+    assert!(
+        !footprint.contains(&tile),
+        "the squatter is still standing on the footprint at {tile:?} after the site finished"
+    );
+    assert!(
+        world.tile_walkable(tile.0, tile.1),
+        "the squatter was walked off the site onto {tile:?}, which is not walkable ground"
+    );
+    // Then idle: the step-aside of an idle unit remembers `Idle`, and the arrival stands it down.
+    assert!(
+        world
+            .entity(squatter)
+            .is_some_and(|entity| matches!(entity.task, ruage_sim::Task::Idle)),
+        "the fled friendly is {:?}, not idle: the flee must end in a stand-down, not a new job",
+        world.entity(squatter).map(|entity| entity.task)
+    );
+}
+
+/// **ADR 0030 slice 2, pin (c): a held-up site never cancels, resumes when the stander leaves, and reports the next onset.**
+///
+/// Stall, delete the stander, watch progress grow again from the preserved count with the same site id; then hold it
+/// up again and watch a second refusal land with a later stamp, which is what `stalled_sites` removal on clear buys.
+#[test]
+fn obstruction_never_cancels_and_resumes_when_the_stander_leaves() {
+    let Some(mut world) = world() else { return };
+    explore(&mut world, 1, (9, 7));
+    let scale = world.scale();
+    let probe = unit(&mut world, 1, "villager", (5, 6));
+    let radius = world.body_radius_of(probe);
+    assert!(
+        radius > 0,
+        "the test's own premise is wrong: the villager carries no body radius, so no kiss can be seated"
+    );
+    world
+        .submit_checked(Command::Delete {
+            player: 1,
+            entity: probe,
+        })
+        .expect("the probe is deleted");
+    world.step().expect("step");
+    let builder = unit_at(
+        &mut world,
+        1,
+        "villager",
+        (10 * scale + radius, 7 * scale + scale / 2),
+    );
+    let house = role(&world, "house");
+    world
+        .submit_checked(Command::Build {
+            villager: builder,
+            unit: house,
+            at: (8, 6),
+        })
+        .expect("a house foundation");
+    world.step().expect("the order lands");
+    let site = site_at(&world, (8, 6)).expect("the foundation");
+    let mut started = false;
+    for _ in 0..600 {
+        world.step().expect("step");
+        if progress(&world, site).is_some_and(|ticks| ticks > 0) {
+            started = true;
+            break;
+        }
+    }
+    assert!(
+        started,
+        "construction never started: the resume below would pin nothing"
+    );
+    let held = progress(&world, site).expect("the site is under construction");
+    let squatter = unit(&mut world, 2, "villager", (9, 6));
+    for _ in 0..10 {
+        world.step().expect("step");
+    }
+    assert_eq!(
+        progress(&world, site),
+        Some(held),
+        "work accrued while the enemy stood on the solid site"
+    );
+    let first_at = world
+        .last_refusal()
+        .map(|(_, _, at)| at)
+        .expect("a stalled site must say why it is stalled");
+    // The stander dies; the same site resumes from the preserved count - never cancelled, never reset.
+    world
+        .submit_checked(Command::Delete {
+            player: 2,
+            entity: squatter,
+        })
+        .expect("the enemy is deleted");
+    let mut resumed = false;
+    for _ in 0..600 {
+        world.step().expect("step");
+        assert!(
+            world.entity(site).is_some_and(|entity| entity.hp > 0),
+            "the site died while held up: obstruction must pause, never cancel"
+        );
+        if progress(&world, site).is_some_and(|ticks| ticks > held) {
+            resumed = true;
+            break;
+        }
+        assert!(
+            progress(&world, site).is_none_or(|ticks| ticks >= held),
+            "progress went backwards while stalled: a stall must preserve, not reset"
+        );
+    }
+    assert!(
+        resumed,
+        "work did not resume after the stander left: the site is stalled with clear ground"
+    );
+    assert_eq!(
+        site_at(&world, (8, 6)),
+        Some(site),
+        "the site id changed across the stall: a resume must continue the same foundation"
+    );
+    // Hold it up again: the clear in between removed the stall marker, so the next onset reports again.
+    let _second = unit(&mut world, 2, "villager", (8, 7));
+    for _ in 0..10 {
+        world.step().expect("step");
+    }
+    let second_at = world
+        .last_refusal()
+        .map(|(_, _, at)| at)
+        .expect("the second stall must say why it is stalled");
+    assert!(
+        second_at > first_at,
+        "the second onset reported at {second_at}, not after the first at {first_at}: the clear did not lift the stall marker"
+    );
+}
+
+/// **ADR 0030 slice 2, pin (d): the farm exemption holds - an occupant never pauses the plot.**
+///
+/// A farm builder seeds the plot under his own feet and the obstruction rule does not apply: with two friendlies
+/// standing on the plot, work still accrues. Fails only if the slice touches the farm arm.
+#[test]
+fn obstruction_farm_with_occupant_still_accrues() {
+    let Some(mut world) = world() else { return };
+    // A farm at (6, 6): a 3x3 plot over tiles 6..=8. The builder seeds it standing on it.
+    let builder = unit(&mut world, 1, "villager", (7, 7));
+    let _guest = unit(&mut world, 1, "villager", (6, 6));
+    let farm = role(&world, "farm");
+    world
+        .submit_checked(Command::Build {
+            villager: builder,
+            unit: farm,
+            at: (6, 6),
+        })
+        .expect("a farm plot");
+    world.step().expect("the order lands");
+    let site = site_at(&world, (6, 6)).expect("the plot");
+    let mut started = false;
+    for _ in 0..30 {
+        world.step().expect("step");
+        if progress(&world, site).is_some_and(|ticks| ticks > 0) {
+            started = true;
+            break;
+        }
+    }
+    assert!(
+        started,
+        "a farm with a second friendly on the plot did no work in thirty ticks: the slice applied the obstruction rule to farms"
+    );
+}
+
+/// **ADR 0030 slice 2, pin (e): a ring stander — tile outside, disc overlapping — pauses work with one refusal.**
+///
+/// The two RED pins above park the stander ON the solid footprint, a state play cannot reach post-flip (the clear
+/// gate passed at flip, the tiles block after). The reachable case is the thin ring: the stander's tile sits outside
+/// the footprint while his disc overlaps the wall (gap under his own radius, one raw unit inside the kiss here). The
+/// tile test alone misses him; the tile-or-disc half of `site_is_clear` catches him, so work freezes, one
+/// `SiteNotClear` reports the onset, and work resumes from the preserved count when he leaves.
+#[test]
+fn obstruction_ring_stander_with_overlapping_disc_pauses_with_one_refusal() {
+    let Some(mut world) = world() else { return };
+    explore(&mut world, 1, (9, 7));
+    let scale = world.scale();
+    let probe = unit(&mut world, 1, "villager", (5, 6));
+    let radius = world.body_radius_of(probe);
+    assert!(
+        radius > 0,
+        "the test's own premise is wrong: the villager carries no body radius, so no kiss can be seated"
+    );
+    world
+        .submit_checked(Command::Delete {
+            player: 1,
+            entity: probe,
+        })
+        .expect("the probe is deleted");
+    world.step().expect("step");
+    // At the outside fence-kiss, so work starts on an empty site without a walk first.
+    let builder = unit_at(
+        &mut world,
+        1,
+        "villager",
+        (10 * scale + radius, 7 * scale + scale / 2),
+    );
+    let house = role(&world, "house");
+    world
+        .submit_checked(Command::Build {
+            villager: builder,
+            unit: house,
+            at: (8, 6),
+        })
+        .expect("a house foundation");
+    world.step().expect("the order lands");
+    let site = site_at(&world, (8, 6)).expect("the foundation");
+    let mut started = false;
+    for _ in 0..600 {
+        world.step().expect("step");
+        if progress(&world, site).is_some_and(|ticks| ticks > 0) {
+            started = true;
+            break;
+        }
+    }
+    assert!(
+        started,
+        "construction never started on an empty site: the stall below would pin nothing"
+    );
+    // The ring: north of the top wall, tile (8, 5) — outside the 2x2 footprint — with the centre one raw unit
+    // inside the kiss, so the disc overlaps the wall by that unit. Far from the east-wall builder, so no
+    // body-to-body shove moves either of them.
+    let gap = radius - 1;
+    let squatter = unit_at(
+        &mut world,
+        2,
+        "villager",
+        (8 * scale + scale / 2, 6 * scale - gap),
+    );
+    let tile = world.tile_of_position(
+        world
+            .position(squatter)
+            .expect("the squatter is in the world"),
+    );
+    assert_eq!(
+        tile,
+        (8, 5),
+        "the test's own premise is wrong: the ring stander is on {tile:?}, not outside the footprint"
+    );
+    assert!(
+        world.tile_walkable(tile.0, tile.1),
+        "the test's own premise is wrong: {tile:?} is not walkable, so play could not stand there post-flip"
+    );
+    assert!(
+        gap < radius,
+        "the test's own premise is wrong: gap {gap} is not inside radius {radius}, so no disc overlaps the wall"
+    );
+    let held = progress(&world, site).expect("the site is under construction");
+    for _ in 0..10 {
+        world.step().expect("step");
+    }
+    assert_eq!(
+        progress(&world, site),
+        Some(held),
+        "work accrued while a ring stander's disc overlapped the solid site: the tile test alone gates nothing"
+    );
+    let (_, why, at) = world
+        .last_refusal()
+        .expect("a stalled site must say why it is stalled");
+    assert!(
+        matches!(why, ruage_sim::SimError::SiteNotClear { .. }),
+        "the stall reports {why}, not the site-clear refusal"
+    );
+    // A hundred more blocked ticks: still no work, and the onset is still reported exactly once.
+    for _ in 0..100 {
+        world.step().expect("step");
+        assert_eq!(
+            progress(&world, site),
+            Some(held),
+            "work accrued while the ring stander still overlapped the solid site"
+        );
+    }
+    assert_eq!(
+        world.last_refusal().map(|(_, _, at)| at),
+        Some(at),
+        "the same stalled site was reported again on a later tick: the log would fill with one line per tick"
+    );
+    // He leaves; the same site resumes from the preserved count — never cancelled, never reset.
+    world
+        .submit_checked(Command::Delete {
+            player: 2,
+            entity: squatter,
+        })
+        .expect("the ring stander is deleted");
+    let mut resumed = false;
+    for _ in 0..600 {
+        world.step().expect("step");
+        if progress(&world, site).is_some_and(|ticks| ticks > held) {
+            resumed = true;
+            break;
+        }
+    }
+    assert!(
+        resumed,
+        "work did not resume after the ring stander left: the site is stalled with clear ground"
+    );
+    assert_eq!(
+        site_at(&world, (8, 6)),
+        Some(site),
+        "the site id changed across the stall: a resume must continue the same foundation"
+    );
+}

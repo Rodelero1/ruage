@@ -323,6 +323,13 @@ impl World {
             }
             // **And the ground turns solid on the same tick the first stroke lands** (D183 §5).
             self.take_the_ground(site);
+        } else if !self.site_is_clear(site, builder) {
+            // **A held-up solid foundation pauses, never cancels** (ADR 0030 slice 2): while any enemy body, or
+            // any un-fled body, stands on or overlaps the solid footprint, no work tick accrues and the builder
+            // waits. `site_is_clear` walks friendlies off, reports one `SiteNotClear` per clear-to-obstructed
+            // onset via `stalled_sites`, and answers true the tick the ground is clear, so work auto-resumes
+            // from the preserved count. Farms are exempt: the gate answers true for them by construction.
+            return false;
         }
         let Some(building) = self.find_mut(site) else {
             return false;
