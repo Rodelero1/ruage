@@ -203,7 +203,6 @@ impl World {
                 Some(node) => node,
                 None => continue,
             };
-            self.share_moved.insert(worker, self.tick);
             // **One lookup, not four** (D128): this runs per villager per tick. The entity list does not change here, so the
             // three scans the first version made were pure waste - and one of them was an `expect` that only a broken
             // invariant could ever have triggered.
@@ -227,16 +226,209 @@ impl World {
                     entity.task = returning;
                 }
                 self.pending_gather.insert(worker, node);
+                // Success path only (ADR 0031): the return leg is banked with the new work waiting behind it.
+                self.share_moved.insert(worker, self.tick);
                 let _ = need;
                 continue;
             }
             if let Err(error) = self.start_gather_internal(worker, node) {
+                // A failed start writes only the node's memory and the refusal, never the worker's stamp (ADR 0031).
                 self.share_failed.insert(node, self.tick);
                 self.refusal = Some((worker, error, self.tick));
             } else {
+                // The gather order started: success path, so the worker rests for its window.
+                self.share_moved.insert(worker, self.tick);
                 self.share_failed.remove(&node);
             }
             let _ = need;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    use ruage_fixed::Fixed;
+
+    use crate::Command;
+
+    /// One walled-off wood block east of a palisade line; the town centre and its
+    /// villagers west of it. The geometry `gather_pick` proves unreachable, minus the
+    /// far block, so the share pass has exactly one candidate and it fails.
+    const MAP: &str = r#"
+schema = 1
+[map]
+width = 20
+height = 14
+terrain = [
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGFFFGGGG",
+  "GGGGGGGGGGGGGFFFGGGG",
+  "GGGGGGGGGGGGGFFFGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+]
+[[map.resource]]
+kind = "wood"
+amount = 100
+hp = 0
+tiles = [[13,6],[14,6],[15,6],[13,7],[14,7],[15,7],[13,8],[14,8],[15,8]]
+[[map.town_center]]
+player = 1
+x = 9
+y = 7
+[[map.town_center]]
+player = 2
+x = 1
+y = 12
+"#;
+
+    fn repo(rel: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(rel)
+    }
+
+    fn world_of(map_text: &str) -> Option<World> {
+        let units_file = repo("config/gamedata/units.toml");
+        if !units_file.exists() {
+            eprintln!("SKIP: gamedata absent");
+            return None;
+        }
+        let resources = ruage_data::load_resources_file(&repo("config/resources.toml"))
+            .expect("resources.toml loads");
+        let settings = ruage_data::load_sim_file(&repo("config/sim.toml")).expect("sim.toml loads");
+        let map = ruage_data::load_map_str(map_text, "failed-share.toml", &resources)
+            .expect("the fixture map loads");
+        let economy = ruage_data::load_economy_file(&repo("config/economy.toml"))
+            .expect("economy.toml loads");
+        let units = ruage_data::load_units_file(&units_file).expect("units.toml loads");
+        let mut world = World::new(&settings, 7).expect("a world");
+        world.seed_from(&map, &economy, &units).expect("seeding");
+        world.load_resources(&resources).expect("resources load");
+        Some(world)
+    }
+
+    fn idle_villagers(world: &World) -> Vec<EntityId> {
+        let villager = world.start_villager_unit().expect("a villager role");
+        world
+            .entities()
+            .iter()
+            .filter(|entity| {
+                entity.player == 1
+                    && entity.kind == EntityKind::Unit
+                    && entity
+                        .unit
+                        .is_some_and(|unit| world.is_family(unit, villager))
+                    && matches!(entity.task, Task::Idle)
+            })
+            .map(|entity| entity.id)
+            .collect()
+    }
+
+    /// ADR 0031: a failed share assignment retries instead of going quiet. Two idle
+    /// villagers, one walled-off node: the failure writes the node's thirty-second
+    /// memory and the refusal, never the worker's two-second stamp, so the worker
+    /// stays eligible next second and the node stays remembered.
+    #[test]
+    fn a_failed_share_move_benches_no_worker_and_remembers_the_node() {
+        let Some(mut world) = world_of(MAP) else {
+            return;
+        };
+        // The wall is a fixture, not something under test: a full-height palisade
+        // line seals the wood off, the way `gather_pick` seals its near block.
+        let wall = world.role_unit("palisade_wall").expect("a palisade role");
+        let scale = world.scale();
+        // Fixture ids 9000+ with hp 9900: above any seeded entity id range, so no collision with map spawns.
+        for (index, y) in (0..14u16).enumerate() {
+            world
+                .submit_checked(Command::Spawn {
+                    id: EntityId(9_000 + index as u32),
+                    player: 1,
+                    kind: EntityKind::Building,
+                    unit: Some(wall),
+                    position: (
+                        Fixed::from_raw(i64::from(11) * scale),
+                        Fixed::from_raw(i64::from(y) * scale),
+                    ),
+                    speed: Fixed::ZERO,
+                    hp: 9_900,
+                    amount: 0,
+                })
+                .expect("a segment can be placed");
+        }
+        world.step().expect("the segments land");
+
+        let idles = idle_villagers(&world);
+        assert!(
+            idles.len() >= 2,
+            "the fixture needs two idles, not {}",
+            idles.len()
+        );
+
+        // Everything on wood: the pass must attempt the one walled-off block.
+        let wood = world.slot_of("wood").expect("a wood slot");
+        world.set_villager_shares(&[(0, vec![(wood, 100)])]);
+
+        // One full share pass (20 Hz: the pass runs when the tick is a multiple of 20).
+        for _ in 0..25 {
+            world.step().expect("stepping");
+        }
+        assert!(
+            world.shares_scan_tick > 0,
+            "no share pass ran at all: the fixture is empty"
+        );
+        // The attempt failed: the node is remembered and the refusal is written.
+        assert!(
+            !world.share_failed.is_empty(),
+            "nothing was remembered: the pass never attempted the walled-off node"
+        );
+        assert!(
+            world.refusal.is_some(),
+            "a failed start writes the refusal alongside the node's memory"
+        );
+        // But no worker pays for it: the two-second stamp is success-path only.
+        assert!(
+            world.share_moved.is_empty(),
+            "a failed assignment benched {} worker(s): {:?}",
+            world.share_moved.len(),
+            world.share_moved.keys().collect::<Vec<_>>()
+        );
+        assert!(
+            idle_villagers(&world).len() >= 2,
+            "the failed worker should still be idle and eligible, not assigned"
+        );
+        let remembered: Vec<EntityId> = world.share_failed.keys().copied().collect();
+
+        // A second later the worker is still eligible and the node still remembered.
+        for _ in 0..20 {
+            world.step().expect("stepping");
+        }
+        assert!(
+            world.share_moved.is_empty(),
+            "the second pass benched {} worker(s): {:?}",
+            world.share_moved.len(),
+            world.share_moved.keys().collect::<Vec<_>>()
+        );
+        for node in &remembered {
+            assert!(
+                world.share_failed.contains_key(node),
+                "the failed node {node:?} was forgotten a second later"
+            );
+        }
+        assert!(
+            idle_villagers(&world).len() >= 2,
+            "both idles should still be standing by a second later"
+        );
     }
 }

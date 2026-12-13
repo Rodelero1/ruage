@@ -1,3 +1,7 @@
+# LANDED — ADR 0031 signed + slice 1 (failed share does not bench worker): success-path stamp only, node memory kept
+
+**Where this stands:** Signed 2026-12-13 (`docs/adr/0031-failed-share-does-not-bench-worker.md`, SIGNED). Slice 1 LANDED via build-review-loop round 2 + final review LAND: RED re-proved fresh (benched 1 worker), GREEN stamp-move in `step_shares`, lib 15/15, policy 5/5, gather_pick 6/6, review `docs/reviews/2026-12-13-0031-failed-share.md` with Performance (3.3s/1.7s, noise-level) + Stability (650-tick retry 20→660 PASS).
+
 # OPEN — idle-villager jam, seed 7 acceptance (investigation, Phase 1): newborns never assigned, not bump-to-idle
 
 **Where this stands:** 0030 slices 1+2 LANDED (`4d1542a`, `705bc0c`, pushed; reviews `2026-12-12-0030-slice1-fence-kiss.md`, `2026-12-13-0030-slice2-obstruction.md`). Slice 3 (Repair/farm-N/sticky seats) parked until owner orders it. This item is the former "idle-after-bump" question, re-anchored by measurement 2026-12-13: headless seed-7 acceptance census (dumps `/tmp/opencode/dump{T}.csv`, release `ruage-headless`) shows the jam forms at ticks 16000–20000, NOT tick ~1600, and the idle ring is newborn villagers that never receive an order — path=0 at TC-ring spawn tiles — not bump victims. Only id 137 shows a gather→idle-with-carry excursion, and it recovers (Return by tick 26000).
