@@ -65,12 +65,10 @@ impl World {
         let mut pauses: Vec<(EntityId, EntityId)> = Vec::new();
         let mut moved: Vec<EntityId> = Vec::new();
         for (index, id, dx, dy) in deltas {
-            if dx == Fixed::ZERO && dy == Fixed::ZERO {
-                self.record_step(index, id, StepDecision::Idle);
-                self.stalled.remove(&id);
-                continue;
-            }
             // A paused body stands its ticks out and keeps its route: the pause is a timer, not a re-plan.
+            // Checked before the zero-delta arm: the task layer hands (0,0) when the next waypoint sits
+            // underfoot (`step_towards` gap-0 zero), and gating the countdown on a non-zero delta froze
+            // seed 7 tick 1650 as `Idle` with pause stuck at 2.
             let paused = self
                 .entities
                 .get(index)
@@ -80,6 +78,14 @@ impl World {
                     entity.pause_remaining = entity.pause_remaining.saturating_sub(1);
                 }
                 self.record_step(index, id, StepDecision::Paused);
+                continue;
+            }
+            // A zero delta with route left still walks: the underfoot waypoint spends inside
+            // `walk_the_step` (gap-0 arm) and the step budget comes from `speed / tick_rate`, not the
+            // handed vector. Only a body with no waypoint left stands as `Idle` here.
+            if dx == Fixed::ZERO && dy == Fixed::ZERO && self.next_waypoint(id).is_none() {
+                self.record_step(index, id, StepDecision::Idle);
+                self.stalled.remove(&id);
                 continue;
             }
             // **The step is the body's own `speed / tick_rate`, not the length of the vector it was handed** (D279). The
@@ -1129,5 +1135,155 @@ impl World {
             Task::Move { target, .. } => target,
             _ => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod pause_freeze_tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    use crate::{Command, EntityId, EntityKind};
+
+    const MAP: &str = r#"
+schema = 1
+[map]
+width = 20
+height = 14
+terrain = [
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGG",
+]
+[[map.town_center]]
+player = 1
+x = 9
+y = 7
+[[map.town_center]]
+player = 2
+x = 1
+y = 12
+"#;
+
+    fn repo(rel: &str) -> PathBuf {
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join(rel)
+    }
+
+    fn world_of() -> Option<World> {
+        let units_file = repo("config/gamedata/units.toml");
+        if !units_file.exists() {
+            eprintln!("SKIP: gamedata absent");
+            return None;
+        }
+        let resources = ruage_data::load_resources_file(&repo("config/resources.toml"))
+            .expect("resources loads");
+        let settings = ruage_data::load_sim_file(&repo("config/sim.toml")).expect("sim loads");
+        let map =
+            ruage_data::load_map_str(MAP, "pause-freeze.toml", &resources).expect("map loads");
+        let economy =
+            ruage_data::load_economy_file(&repo("config/economy.toml")).expect("economy loads");
+        let units = ruage_data::load_units_file(&units_file).expect("units load");
+        let mut world = World::new(&settings, 7).expect("a world");
+        world.seed_from(&map, &economy, &units).expect("seeding");
+        world.load_resources(&resources).expect("resources load");
+        Some(world)
+    }
+
+    fn spawn_villager(world: &mut World, id: EntityId, x: u16, y: u16) {
+        let unit = world.start_villager_unit().expect("a villager role");
+        let scale = world.scale();
+        world
+            .submit_checked(Command::Spawn {
+                id,
+                player: 1,
+                kind: EntityKind::Unit,
+                unit: Some(unit),
+                position: (
+                    Fixed::from_raw(i64::from(x) * scale + scale / 2),
+                    Fixed::from_raw(i64::from(y) * scale + scale / 2),
+                ),
+                speed: Fixed::from_raw(scale / 2),
+                hp: 25,
+                amount: 0,
+            })
+            .expect("a villager can be placed");
+    }
+
+    fn index_of(world: &World, id: EntityId) -> usize {
+        world
+            .entities
+            .iter()
+            .position(|entity| entity.id == id)
+            .expect("the body exists")
+    }
+
+    /// Seed 7 tick 1646→1650: a paused body whose task layer hands a zero delta
+    /// must still tick its pause down, not freeze as `Idle` with pause stuck at 2.
+    #[test]
+    fn paused_zero_delta_ticks_down() {
+        let Some(mut world) = world_of() else { return };
+        let id = EntityId(9_900);
+        spawn_villager(&mut world, id, 5, 5);
+        world.step().expect("the spawn lands");
+        let index = index_of(&world, id);
+        world.entities[index].pause_remaining = 2;
+        world.trace_steps();
+        world
+            .move_bodies(vec![(index, id, Fixed::ZERO, Fixed::ZERO)])
+            .expect("the pass runs");
+        assert_eq!(
+            world.entities[index].pause_remaining, 1,
+            "MEASURED a paused body handed a zero delta kept pause at 2: the Idle bypass froze the timer (seed 7 tick 1650)"
+        );
+        assert_eq!(
+            world.entities[index].last_step,
+            StepDecision::Paused,
+            "a paused stand is Paused, not Idle"
+        );
+    }
+
+    /// The underfoot waypoint half of the same jam: a zero delta with the route's
+    /// next waypoint underfoot must spend it and walk on, not sit `Idle` with `path=1` forever.
+    #[test]
+    fn underfoot_waypoint_is_spent_on_zero_delta() {
+        let Some(mut world) = world_of() else { return };
+        let id = EntityId(9_901);
+        spawn_villager(&mut world, id, 5, 5);
+        world.step().expect("the spawn lands");
+        let index = index_of(&world, id);
+        let here = world.entities[index].position;
+        let scale = world.scale();
+        let onward = (Fixed::from_raw(here.0.raw() + scale), here.1);
+        world.paths.insert(
+            id,
+            crate::Route {
+                points: vec![here, onward],
+                created: world.tick,
+                mates: Default::default(),
+            },
+        );
+        world
+            .move_bodies(vec![(index, id, Fixed::ZERO, Fixed::ZERO)])
+            .expect("the pass runs");
+        assert!(
+            !world
+                .paths
+                .get(&id)
+                .is_some_and(|route| route.points.first() == Some(&here)),
+            "MEASURED the underfoot waypoint was never spent: zero delta bypassed walk_the_step, path stuck at 1"
+        );
     }
 }
