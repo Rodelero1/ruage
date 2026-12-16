@@ -107,7 +107,13 @@ Non-normative index. The rule text lives in the ADR itself: every ADR states eac
 | D135 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (counter withdrawn with the cap) |
 | D143 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (flat-array implementation retired with the tile search; exactness rule stands) |
 | D158 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (investigation outcome recorded in Consequences) |
-| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D206, D208–D236, D238, D242–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
+| D206 | `docs/adr/0034-constant-speed-collision-clock.md` | Signed 2026-12-16 |
+| D210 | `docs/adr/0034-constant-speed-collision-clock.md` | Signed 2026-12-16 (absolute no-clamp clause superseded by press floor; past step-through narrowed) |
+| D210b | `docs/adr/0034-constant-speed-collision-clock.md` | Signed 2026-12-16 |
+| D211 | `docs/adr/0034-constant-speed-collision-clock.md` | Signed 2026-12-16 (disc/octagon geometry retired for grown boxes) |
+| D212 | `docs/adr/0034-constant-speed-collision-clock.md` | Signed 2026-12-16 (ring re-seed retired for corner-hold exit) |
+| D213 | `docs/adr/0034-constant-speed-collision-clock.md` | Signed 2026-12-16 |
+| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D208–D209, D214–D236, D238, D242–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
 
 Rulings made this slice:
 - ADRs numbered from 0001 in migration order (Q11 amended 2026-11-25: owner was wrong; old bank deleted at the end, so no permanent collision). Superseded 2026-11-26: bank rows are deleted on sign-off instead (owner rule), so no terminal bulk deletion.
