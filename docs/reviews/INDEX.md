@@ -2,13 +2,14 @@
 
 # Review notes
 
-**411 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**412 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-12-16 (5)
+## 2026-12-16 (6)
 
 - **Review — ADR 0033 foundations sign-off (2026-12-16)** — `2026-12-16-0033-signoff.md` · Docs-only slice. Zero crates//config//tools/ lines (git diff HEAD on those paths verified empty).
+- **Review — ADR 0034 amendment: formation speed (2026-12-16)** — `2026-12-16-0034-amendment-speed.md` · Docs-only amendment to the unsigned draft. Zero crates//config//tools/ lines.
 - **Review — ADR 0034 speed & collision clock sign-off (2026-12-16)** — `2026-12-16-0034-signoff.md` · Docs-only slice. Zero crates//config//tools/ lines (git diff HEAD on those paths verified empty).
 - **Review — ADR 0034 signature struck to unsigned Draft (2026-12-16)** — `2026-12-16-0034-strike-to-draft.md` · Docs-only correction slice. Zero crates//config//tools/ lines.
 - **Review loop — crates/fixed pilot (adjudicate-only)** — `2026-12-16-fixed-loop.md` · 1 divint assert: REFUTE (precondition documented :227, zero non-test callers, :352-354 is input-text only; Result would force unwrap at const sites).
