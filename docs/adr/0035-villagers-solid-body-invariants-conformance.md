@@ -1,7 +1,7 @@
 # ADR 0035 — villagers are solid, body rules are asked of the body, and the original's pathing rules stay a separate conformance set
 
 - **D-id aliases (temporary, header only):** D236, D242, D247, D248, D250.
-- **Status:** Draft, unsigned — owner verdict owed. Drafted 2026-12-16 on the owner's direction to draft this group. Signing requires an explicit owner verdict; a group-selection message is not one. Docs-only assessment: no implementation slice owed — every correction the crosscheck forced was a mechanism already replaced in code by a later signed record, so this file states the live end-state and retires the early mechanisms by name.
+- **Status:** Signed 2026-12-16 on the owner's explicit instruction ("sign 0035 and implement", farm spot cycle via build-review-loop), as amended (farm exception: three fixed spots, walked in loop order). Docs sign-off stands on the crosscheck below; the farm spot-cycle implementation owed in Consequences follows in its own slice immediately after signing — this record does not claim a cycling farmer exists until that slice lands.
 
 ## Context
 
@@ -61,8 +61,8 @@ A new rule arrives with its source and its sentence. A rule the engine does not 
 
 ## Sign-off checklist
 
-- [ ] Owner verdict (sign / amend / rework): owed. Drafted on the owner's direction to draft; signing requires an explicit verdict.
+- [x] Owner verdict (sign / amend / rework): signed 2026-12-16 on the owner's explicit instruction, as amended (farm exception).
 - [x] Crosscheck against live code (2026-12-16): the corrections in Evidence were found and folded in; every Decision bullet carries a file witness read this slice.
-- [x] No implementation slice: docs-only assessment under the loop's docs-only exclusion — no behaviour change, no probe owed.
-- [ ] On sign: `MANIFEST.md` rows to Signed and the pending ranges narrowed; five bank rows deleted under the delete-on-signoff rule, their areas entries removed with them; `make decision-index`; live files regenerated clean. (A sixth group member was already migrated by an earlier record and is not re-claimed here — see the manifest.)
-- [ ] On sign: a fresh sign-off review note with `## Performance` and `## Stability` rides the signing commit.
+- [x] No implementation slice for the signed assessment itself: every correction the crosscheck forced was a mechanism already replaced in code by a later signed record. The one exception is named in Consequences — the farm spot cycle is owed and follows via build-review-loop.
+- [x] On sign: `MANIFEST.md` rows to Signed and the pending ranges narrowed; five bank rows deleted under the delete-on-signoff rule, their areas entries removed with them; `make decision-index`; live files regenerated clean. (A sixth group member was already migrated by an earlier record and is not re-claimed here — see the manifest.)
+- [x] On sign: a fresh sign-off review note with `## Performance` and `## Stability` rides the signing commit (`docs/reviews/2026-12-16-0035-signing.md`).

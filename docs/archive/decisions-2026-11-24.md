@@ -4678,51 +4678,6 @@ and the state is written only when something asks for it.
 identical at 0 and 100 ticks, a cut state refused, another pack refused by name). Review:
 `docs/reviews/2026-11-16-d235-state.md`.
 
-### D236 - villagers walk through each other, and both obvious fixes starve the match (2026-11-16, nothing landed but the specification)
-
-**The owner's report, and what is *not* the cause.** *"Villagers push each other. That may never happen. Villager has to reroute,
-never push the other villager away"* - seen in window mode. Displacement was already gone: `push_the_standing` was deleted by
-D207/D208/D210 and `made_room` is a dead counter that always reads 0. Two other mechanisms produce the same look, and one of
-them is the one he saw:
-
-1. **A group walks over itself (D207).** Every unit ordered to move in the same tick became a path-ignore "mate" of the others
-   and the collider was dropped outright. The window submits one walk per selected unit in one tick, so a box-select and a
-   right-click turn the selection into a crowd that passes through itself. The original has this exemption, but the list it
-   filters is the *formation's* members, and Forgotten Empires' own documentation puts villagers, trade carts and fishing ships
-   in no formation - *"each of them takes their own path"* (`docs/prior-art.md`, `docs/archive/research/movement-in-the-binary.md`).
-2. **A node's ring is re-laid** when it refuses a man (D200), and the re-lay re-assigns every man on the node.
-
-**Both fixes were built and both were measured, and both were worse than the defect.**
-- **Narrow the exemption to soldiers** (villagers solid): the acceptance match **starved**. Seed 7, 48,000 ticks, release:
-  entities **149 → 139**, `repaths` **432 → 1,401** - and the split moves the *other* way, body **90 → 22** and ground
-  **342 → 1,379**: the men are no longer blocked by bodies, they are re-planning round the ground for ever - and five `gather`
-  fixtures went red. A villager crowd
-  that may not pass over itself has nothing to route round a body with: `STALLED_TICKS` is 40, i.e. two seconds of standing per
-  encounter, and forty men round a woodline spend the match standing.
-- **Keep the exemption and put a body back when it lands deeper than it started** (the original's pause-the-higher-id answer,
-  applied as a post-step separation pass): the same starvation and the same **1,401** repaths, because the gather ring's own
-  approaches are deeper than the standoff by construction - the ring seats men 0.66 apart and they pass within 0.2 of each other
-  on the way in.
-
-Both were reverted. The tree is back to `2f1ab0ae663e2506` at 48,000 ticks (149 entities, 432 repaths), which is the baseline.
-
-**What is left in the tree.** `crates/sim/tests/overlap.rs`: the **specification**, with the rule as the game states it - an
-encounter may reach contact and may never get deeper (`collision::a_walker_never_ends_a_tick_inside_a_friend` pins the pair's
-version of the same thing). `eight_villagers_ordered_to_one_tile_never_walk_through_each_other` is **red on today's engine** and
-is `#[ignore]`d with the reason; on the pre-fix tree it reports *"villagers (9700, 9702) got 0.346 tiles apart at tick 101,
-deeper than the 0.372 they first touched at"*, which is the defect in one line. The second fixture,
-`a_newcomer_does_not_move_the_working_gatherers`, is **green and mutation-proved**: a re-lay that wipes the seats reddens it
-(`villager 9800 lost the place it was working`), so the seats survive a re-lay today and that is now pinned.
-
-**Why nothing landed, in one sentence.** The owner's rule is right and the engine cannot yet obey it cheaply: making villagers
-solid needs a **body-aware replan** - a route that goes *round* a body, which is D210b's remaining half - and without it the
-crowd deadlocks into the same failure D205 measured. The fix is a slice of its own, not a flag.
-
-**Basis.** `crates/sim/src/world/step.rs` (`stamp_group`, `maybe_respawn`→`maybe_respread`, `move_bodies`), `crates/sim/src/
-world/movement.rs` (`blocker_at`, the mate and "past" clauses), `docs/archive/research/movement-in-the-binary.md` (the path-ignore list),
-`docs/prior-art.md` (openaok, genie, openage, the formations page), and the two acceptance runs above. Review:
-`docs/reviews/2026-11-16-d236-overlap-and-reroute.md`.
-
 ### D237 - villagers are solid, and the fix was a guard nobody had looked at (2026-11-16)
 
 **What D236 got wrong, first.** D236 concluded the narrowing was blocked on "a route that goes round a body (D210b's remaining
@@ -4811,38 +4766,6 @@ fixture comes off ignore. The gate is the acceptance match at 48,000 ticks - ent
 **Basis.** `crates/sim/tests/overlap.rs` (the fixture and its measurement); `crates/sim/src/world/step.rs` (`owned_place`'s
 staleness filter, `standoff_point`'s `taken`); `crates/sim/src/world/movement.rs` (the "past" clause and the inside rule);
 `docs/archive/research/movement-in-the-binary.md`. Review: `docs/reviews/2026-11-16-d238-seat-shuffle.md`.
-
-### D242 - R1 measured: both halves of the game's answer cost the match more than they buy (2026-11-16, nothing landed)
-
-D239 adopted the game's pathing answers wholesale; `docs/next-step.md` turned every divergent row into a slice (R1-R9). R1 was
-the first: **row 29** (a body at rest that is not past is walked through) and **row 30** (the re-plan folds the bodies it has
-already met into the search's obstacle tiles). Both halves were built and measured separately, and **both were reverted**.
-
-**Half 1 - the step through a body at rest (`TakeAtRest`).** Deleting the arm works: a walker sent past a stopped friend, who
-moved *after* the route was planned (so he is genuinely not past), comes no closer than the pair's reach - measured 8,000 raw in
-8,000, against 7,200 before. But it **deadlocks two soldiers in a lane**: `group_overlap::two_units_ordered_apart_are_not_a_group_
-and_the_loser_pauses` stands at *"both have to arrive: a at (5,1), b at (5,2) after 2002 ticks"*, and
-`a_mate_who_is_stopped_becomes_solid` never meets at all. The game resolves exactly this with the **past** rule: the paused man
-stops moving, the other's re-plan is stamped later, and the stopped man becomes past - and that chain does not complete in this
-engine. The arm therefore stays, and `crates/sim/tests/replan.rs::a_stopped_friend_is_not_walked_through` is `#[ignore]`d as the
-specification for the slice that completes it.
-
-**Half 2 - the search stops receiving the avoid set.** Also built, also reverted: **entities 155 -> 143** and `repaths`
-**380 -> 649** at 48,000 ticks. The reason is in the same reading that motivated the change: the original's search *does*
-insert a standing object into its per-search rectangle list (`FUN_007f9d80`), and the bodies it does not re-insert are the ones
-the classifier has answered for. In this engine the pencil (`stander_bodies`) supplies the first and `route.avoiding` supplied
-the second; remove the second and every re-plan meets the same men again - a 71% increase in re-paths and twelve fewer entities
-alive at the end.
-
-**What that says about the queue.** R1's two rows are not two small deletions; each is a deletion *plus* the mechanism that
-makes the game's rule pay for itself (the past-rule chain; a search that re-reads standers instead of remembering them). The
-queue's gate - **entities at or above 155, `repaths` near 380** - is what caught it, exactly as `docs/next-step.md` intended.
-R2-R9 are unchanged and unblocked; R1 is split in the queue into **R1a** (the past-rule chain, which unblocks the arm) and
-**R1b** (the avoid set, which needs the stander re-read first).
-
-**Basis.** `crates/sim/src/world/movement.rs` (rule 6, the arm), `crates/sim/src/world/step.rs` (the re-plan's `obstacles`),
-`crates/sim/tests/replan.rs` (the ignored fixture), `crates/sim/tests/group_overlap.rs` (the deadlock, measured),
-`docs/archive/research/behaviour-diff.md` rows 29-30. Review: `docs/reviews/2026-11-16-d242-r1-measured.md`.
 
 ### D243 - the owner's four body invariants, measured: two hold, two do not (2026-11-16)
 
@@ -4970,38 +4893,6 @@ provenance rather than narration; and naming the case where the simple version i
 framework in advance.
 
 
-### D247 - the original's pathing rules are a separate conformance set, not part of the gate (2026-11-16)
-
-**What it says.** `crates/conformance` asserts the pathfinding and obstacle-avoidance rules of the original against this
-engine's planners, as its own set with its own command (`make conformance`), and **not** in the pre-commit gate:
-
-- **One rule per test**, the source named in the test's doc comment - `samuelcaldas/age-of-empires-2-decomp`'s `src/zone/`
-  modules for the shape, HD's own sites (`FUN_007ffd10`, `FUN_007f9d80`, `FUN_007fb220`) for the numbers.
-- **A rule the game keeps and we do not is `#[ignore]`d with its reason and its decision**, never asserted green and never
-  left red in the gate - so `-- --ignored` prints the register of where we stand apart, and a later slice shows it closed.
-- **A defect it finds about our own code is `findings.rs`**, same treatment: red on purpose, filed with the number that
-  proves it, fixed in its own slice.
-
-**Why.** Asked on 2026-11-16 whether the original's pathing rules could be pinned as tests "for the project as extra set ran
-separately". The value is the register: D239 adopted the game's pathing wholesale and rows 13-33 of
-`docs/archive/research/behaviour-diff.md` each owe a slice, so a set that states the game's rule and our answer in one place makes the queue
-checkable rather than remembered. It is out of the gate because a conformance test's job is to *disagree* when we diverge;
-putting disagreement into the gate either turns every commit red or teaches everyone to weaken the test.
-
-**Provenance and its limits.** The repo carries **no licence** (all rights reserved), so it is read for behaviour and cited
-by module - no expression is transcribed. Its addresses are AoC/PS2, not HD 5.7, so every number is pinned to HD's own site
-instead; and its C bodies are reconstructions of PS2 assembly (at least one loops `w` for both axes), so a claim enters the
-table only where the masks, the node layout or a first-party source agrees.
-
-**What it found on landing.** `nearest_reachable` answers **one step from the start**, not the tile nearest the click: on
-empty ground from (1,1) toward (10,10) the answer is (2,2), because every tile its frontier pushes is already free, so the
-first pop is a neighbour of the start. Its own doc comment and D134's "nearest legal standing point" claim the opposite, and
-`click_into_the_woods.rs` misses it by spawning the villager one tile from the wood. Filed as `findings.rs`; the fix owes its
-own slice and its own measurement.
-
-**Commits us to.** Keeping the set's findings and divergences visible rather than green; and adding a rule to
-`docs/archive/research/pathfinding-conformance.md`'s table when one is read, with the module that settles it.
-
 ### D249 - the conformance set ignores nothing: a red test is a rule we do not keep (2026-11-16)
 
 **What it says.** The owner, the day D247 landed: *"None of the conformance tests is to be ignored. If it collides with HD
@@ -5043,98 +4934,6 @@ answer and cite D134's rule as the one we do not meet.
 
 **Commits us to.** Never adding an `#[ignore]` to this set; adding a rule only with its source; and presenting a collision as
 a decision with its evidence rather than as a parked test.
-
-### D248 - the four body rules hold, and the seat is the reason they did not (2026-11-17)
-
-The owner's four invariants are **green and unskipped** (`crates/sim/tests/invariants.rs`: 4 passed, 0 ignored), by five changes
-that belong together:
-
-1. **Places are dealt at least one diameter apart** (`maybe_respread`). The ring is generated per tile, so candidates from
-   neighbouring tiles sat **0.2** apart and were handed out anyway; the per-tick band correction existed to push men out of each
-   other afterwards. With the separation enforced at the deal, the places are right when they are given.
-2. **A working man's place is frozen** (`maybe_respread`). The re-lay re-seated *every* worker nearest-first, so a newcomer could
-   move a man already taking from the node - D238's `SEATMOVE`, and the owner's *"villager is never to be nudged to leave place he
-   is working at"*.
-3. **A man on his own place is not stepped** (the settle, `on_own_place` within a twentieth of a tile). This is rule 4; the
-   fixture caught a **0.011-tile** step at tick 11 while he was taking wood.
-4. **A man already taking does not walk at the node either.** `settling` was false because he stood on his place, so the tick fell
-   through to the walk branch and moved him **0.011** toward the node.
-5. **A load banks at the wall.** The delivery test is `footprint_gap(position, drop) <= radius + one step`, and the fallback aim
-   is `World::wall_point` - the footprint grown by the radius - because a tile centre beside a footprint is **half a tile** from
-   it, so a carrier aiming at one can never come within his own radius.
-
-**The defect the first four exposed, which is the real find.** With the settle no longer nudging a man already on his place,
-nothing re-examined a worker's route: a woodcutter stood at `(24.5, 12.2)` for **400,000 ticks**, `progress 0`, **clearance 528**,
-his own place **0.03 tiles** away, and a waypoint **0.73 tiles** away that the collision rule refused every tick - the bank stuck
-at **890 of 900** (`research::two_players_can_be_different_civilizations`, 128 s against 38 s at HEAD). The cause is the aim, not
-the budget: the route ended on the **node's own blocked tile**, so he pressed at a wall for ever. **A gatherer never aims at the
-node's tile**: when the next waypoint is on it, the aim is his own place, which is walkable ground beside the node. The test is
-back to **22 s**. A time-armed re-plan budget (`REPLAN_EVERY`, because `Route::stalls` is per *route* and can never re-arm) was
-built first and **removed**: 5,214 re-paths in that fixture and the bank still stuck at 890, and it took the acceptance match from
-~500 to **10,323** re-paths. Measuring it is why it is not in the tree.
-
-**Mutation proof, both directions**: the old tile-adjacency delivery test reddens rule 3 at **0.321 tiles**; removing the
-on-own-place gate reddens rule 4 at **0.011 tiles**.
-
-**Not claimed**: the acceptance re-path count is higher than D237's 497 and no interleaved wall-time pair was taken, so no
-percentage is claimed here. Review: `docs/reviews/2026-11-17-d248-seats-and-walls.md` (and the patch it carried, now applied).
-
-### D250 - the owner's second four rules, and the four defects they found (2026-11-16)
-
-*The owner, 2026-11-16: **"Please add unit tests never to be skipped or ignored: If villager or any other unit circle crosses
-tile (approaches closer than 1/2 diameter) with resource that has not been depleted yet (mine, bush, tree...) -> FAIL. If
-villager or any other unit circle crosses tile ... with building under the construction (except farm) or finished building
-(except farm and walkable part of town center) -> FAIL. If villager constructs farm while not inside it (at least 1/2
-diameter inside farm plot) -> FAIL. If technology that is not available at current age (for example Imperial Age in Dark Age)
-shows -> FAIL."***
-
-Four fixtures, none `#[ignore]`d, in the file the first four live in plus the card's own file: rule 5 and 6 in
-`crates/sim/tests/invariants.rs` over the same 2,000-tick economy (**every tick**, every unit, every live node and every
-footprint), rule 7 over a farm being raised, rule 8 in `crates/sim/tests/card_age.rs` where the towers of cards are actually
-built. Two of the four held on the engine as it stood (**5** the resource tile, and **6**'s finished-building half) - and four
-of the rules turned out to be broken once the test asked about the **body** instead of the tile.
-
-1. **A builder started a house from 0.02 tiles outside its footprint** (rule 6). `Task::Build` asked whether his **tile**
-   touched the footprint, so a man still walking past was "adjacent" the moment his centre crossed into a neighbouring
-   tile; the first stroke then made those tiles solid with his own circle **0.18 tiles inside** them - the crossing the rule
-   forbids, caused by the builder himself. Fixed: the work test is the body's clearance from the footprint (`apart >= radius`,
-   Euclidean, integer), not tile adjacency.
-2. **The site-clear gate counted unit tiles, so a body at the edge was walled in** (rule 6, D183 §5's promise). A body
-   spawned 0.1 tiles from the footprint's edge has its tile outside the site, so the gate said "clear" and the first stroke
-   landed on it: **tick 25, 0.1 tiles inside the wall**. Fixed: `site_is_clear` counts a unit whose **circle** overlaps the
-   footprint, and tells its own side to step aside; the stroke waits for the body, not for the tile.
-3. **A farm was built from outside its plot** (rule 7). D183 §3's "a builder works from outside the site" is about a site
-   whose first stroke raises a wall; a farm is a floor with no site-clear gate at all (D183 §7), so nothing was being held up
-   and the standoff was pure loss - measured **-0.02 tiles**: the farmer 0.02 outside the plot's edge with construction
-   already progressing. Fixed: a farm's build order aims at the plot's **centre** (`World::footprint_centre`) and the site
-   counts as work when his **whole circle** is inside it (`inset >= radius`), which is the owner's "at least 1/2 diameter
-   inside farm plot".
-4. **Imperial Age showed on a Dark Age town centre's card** (rule 8). `check_research` asked the age's **building**
-   requirement before its **prerequisites**, so a Dark Age player asking for the Imperial Age was told *"you need two
-   castle/siege-workshop buildings"* - true, unactionable, and not what `is_age_gate` recognises as the age talking, so
-   `card` drew the button. Measured on the fixture: `["villager", "loom", "feudal_age", "castle_age", "imperial_age"]`.
-   Fixed: prerequisites are asked first, so the answer is *"the Castle Age is missing"* - an age gate, and the item is
-   hidden. The **next** age keeps its greyed button (D243's rule that a refusal the player can act on stays), which the
-   fixture asserts in the same test.
-
-**Mutation proofs**, each the direction that matters: restoring the tile-adjacency work test reddens rule 6 at **0.02 tiles**
-(builder); restoring the tile-only site-clear gate reddens it at **0.1 tiles** (bystander, tick 25); the farm standoff
-reddens rule 7 at **-0.02 tiles**; the old check order reddens rule 8 on the fixture above.
-
-**Measured on the acceptance match** (release, seed 7, 48,000 ticks, one worktree and two binaries, two interleaved runs of
-each state): before **67.6 s and 68.2 s**, `entities=154 players=2 hash=95ea803822c1b341 repaths=1540` (body 236, ground
-1,304); after **28.4 s and 28.5 s**, `entities=137 players=1 hash=ac2e785d9f551b55 repaths=710` (body 439, ground 271). The
-difference is **the win**: the match is now decided at **2,381 s** (*"the match is over: no further orders are accepted"*, no
-enemy town centre left) where the control is undecided at 48,000, so the entity drop is the loser's base being gone rather
-than an economy starving - and the cost of the three body/card fixes is nil, proved by a bisect in which they leave the match
-bit-identical and the farm rule alone reproduces the whole delta. **Open for the owner**: the queue's floor is entities at or
-above **155** and both states read below it (154 with no win, 137 with one), so either the floor describes a contested match
-and needs its own fixture, or the win is the better outcome and the floor wants restating.
-
-**Commits us to.** No `#[ignore]` on any of these eight fixtures; a new rule arrives with its source and its sentence; a rule
-the engine does not keep is **named as a finding on the engine** (D249's rule) rather than parked in an ignored test; and any
-claim of the shape "a body may never be inside X" is answered about the **body**, never about the tile its centre is in -
-three of the four defects above were the same mistake made in three places.
 
 ### D251 - the game's speed is the unit's own, and this engine's walk stutters at every corner (2026-11-17)
 

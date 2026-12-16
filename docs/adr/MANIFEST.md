@@ -113,7 +113,12 @@ Non-normative index. The rule text lives in the ADR itself: every ADR states eac
 | D211 | `docs/adr/0034-constant-speed-collision-clock.md` | Signed 2026-12-16 (disc/octagon geometry retired for grown boxes) |
 | D212 | `docs/adr/0034-constant-speed-collision-clock.md` | Signed 2026-12-16 (ring re-seed retired for corner-hold exit) |
 | D213 | `docs/adr/0034-constant-speed-collision-clock.md` | Signed 2026-12-16 |
-| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D208–D209, D214–D236, D238, D242–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
+| D236 | `docs/adr/0035-villagers-solid-body-invariants-conformance.md` | Signed 2026-12-16 (explicit owner verdict; walk-through spec landed via soldiers-only guard + body-aware replan) |
+| D242 | `docs/adr/0035-villagers-solid-body-invariants-conformance.md` | Signed 2026-12-16 (both adoption deletions stand refused as built; refined forms in their own records) |
+| D247 | `docs/adr/0035-villagers-solid-body-invariants-conformance.md` | Signed 2026-12-16 (conformance set apart, own workspace, absent from the gate) |
+| D248 | `docs/adr/0035-villagers-solid-body-invariants-conformance.md` | Signed 2026-12-16 (invariant 4 farm exception amended same day; spot cycle owed, follows via build-review-loop) |
+| D250 | `docs/adr/0035-villagers-solid-body-invariants-conformance.md` | Signed 2026-12-16 |
+| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D208–D209, D214–D235, D238, D243–D246, D249, D251–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
 
 Rulings made this slice:
 - ADRs numbered from 0001 in migration order (Q11 amended 2026-11-25: owner was wrong; old bank deleted at the end, so no permanent collision). Superseded 2026-11-26: bank rows are deleted on sign-off instead (owner rule), so no terminal bulk deletion.

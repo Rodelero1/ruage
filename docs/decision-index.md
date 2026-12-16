@@ -2,9 +2,9 @@
 
 # Decision index
 
-**253 rows.** `docs/archive/decisions-2026-11-24.md` is ~625k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
+**248 rows.** `docs/archive/decisions-2026-11-24.md` is ~606k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
 
-- **248** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
+- **243** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
 - **4** rows read as a claim about the game with **no source pointer**.
 - **183** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
 - **5** rows say they are superseded.
@@ -32,15 +32,10 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D228** — the minimum-1 rule is once per attack, and three sources say so · — · `combat`
 - **D44a** — The dead zone is not siege-only, `set` modifiers were being dropped, and it is measured body to body · —
 
-## Pathfinding & movement (65)
+## Pathfinding & movement (60)
 
 - **D207** — a group walks over itself, and everyone else is solid · —
-- **D236** — villagers walk through each other, and both obvious fixes starve the match (2026-11-16, nothing landed but the specification) · — · `movement`, `overlap`
 - **D237** — villagers are solid, and the fix was a guard nobody had looked at (2026-11-16) · — · `group_overlap`, `movement`
-- **D242** — R1 measured: both halves of the game's answer cost the match more than they buy (2026-11-16, nothing landed) · — · `group_overlap`, `movement`
-- **D247** — the original's pathing rules are a separate conformance set, not part of the gate (2026-11-16) · — · `click_into_the_woods`, `findings`
-- **D248** — the four body rules hold, and the seat is the reason they did not (2026-11-17) · — · `invariants`
-- **D250** — the owner's second four rules, and the four defects they found (2026-11-16) · — · `card_age`, `invariants`
 - **D251** — the game's speed is the unit's own, and this engine's walk stutters at every corner (2026-11-17) · — · `step_speed_probe`
 - **D252** — a corner is folded into the step, and only a walk folds (2026-11-17) · — · `000`, `1`
 - **D253** — the slide is the last source of half-steps, and both fixes are refuted (2026-11-17) · — · `whole_steps`
