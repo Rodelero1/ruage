@@ -2,11 +2,11 @@
 
 # Decision index
 
-**276 rows.** `docs/archive/decisions-2026-11-24.md` is ~679k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
+**259 rows.** `docs/archive/decisions-2026-11-24.md` is ~640k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
 
-- **271** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
+- **254** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
 - **4** rows read as a claim about the game with **no source pointer**.
-- **198** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
+- **188** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
 - **5** rows say they are superseded.
 
 Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section names rows the table does not file.
@@ -32,24 +32,8 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D228** — the minimum-1 rule is once per attack, and three sources say so · — · `combat`
 - **D44a** — The dead zone is not siege-only, `set` modifiers were being dropped, and it is measured body to body · —
 
-## Pathfinding & movement (88)
+## Pathfinding & movement (71)
 
-- **D53** — An order to one tile is an order to a place · —
-- **D84** — Terrain is ground; what stands on it blocks (2026-10-31) · —
-- **D98** — Two owners' rulings on movement (owner, 2026-11-02) · — · `path`
-- **D102** — A place is approached by its ground, and a unit is evicted before it turns solid · —
-- **D109** — Continuous steering is a pass, not a step function · —
-- **D110** — The step walks the segment, and bodies still slide · —
-- **D113** — A route bends where the ground does, at the body's own clearance · — · `short`
-- **D114** — A walk to a tile ends in the middle of it · — · `collision`, `evasion`
-- **D117** — Passage is a property of the ground, not of the body · —
-- **D127** — A route whose ground goes stale is re-planned, at most twice · —
-- **D131** — The make-room step has never run, and it fails: two head-on bodies overlap · — · `collision`, `footprint`
-- **D132** — Passage is the surface: grass and dirt, never wood · —
-- **D134** — Every click is accepted: a walk order's blocked target becomes the nearest legal standing point · — · `path`
-- **D135** — A re-plan that fails spends one of the route's two attempts · — · `repath_budget`
-- **D143** — The path search keeps two flat arrays, not two trees · — · `path_cost`
-- **D158** — Passing through a house: five hypotheses tested, none held · —
 - **D206** — speed is constant; formations are the only speed adjustment, and they are later · —
 - **D207** — a group walks over itself, and everyone else is solid · —
 - **D210** — a collision is settled by time and by the clock, never by geometry: the step is not clamped against a body · —
@@ -120,7 +104,6 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D348** — the window is a per-unit margin we have not read, and our tier is a stand-in for a driver nobody has read · —
 - **D349** — a body with a spent route still has a goal, and the plan's ignore clause means what it says · —
 - **D351** — a place another body holds is not a place to work from (branch `d351-reseat`, not landed) · —
-- **D98a** — superseded by the original's own mechanism (owner, 2026-11-03) · —
 - **D210b** — a standing body is an obstacle to the search that meets it, and only to *that* search · —
 
 ## Economy (31)

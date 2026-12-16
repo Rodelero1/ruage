@@ -2,9 +2,15 @@
 
 # Review notes
 
-**406 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**409 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
+
+## 2026-12-16 (3)
+
+- **Review — ADR 0033 foundations sign-off (2026-12-16)** — `2026-12-16-0033-signoff.md` · Docs-only slice. Zero crates//config//tools/ lines (git diff HEAD on those paths verified empty).
+- **Review loop — crates/fixed pilot (adjudicate-only)** — `2026-12-16-fixed-loop.md` · 1 divint assert: REFUTE (precondition documented :227, zero non-test callers, :352-354 is input-text only; Result would force unwrap at const sites).
+- **Review note — crates/fixed slice A: InvalidDivisor diagnostic (2026-12-16)** — `2026-12-16-fixed-slice-a.md` · "divisor {divisor} must be positive"; 3 guards switched from OutOfRange
 
 ## 2026-12-14 (1)
 

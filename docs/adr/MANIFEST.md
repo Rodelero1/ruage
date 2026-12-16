@@ -90,7 +90,24 @@ Non-normative index. The rule text lives in the ADR itself: every ADR states eac
 | D52a | `docs/adr/0026-single-walk-formation-only.md` | Signed 2026-12-09 |
 | D240 | `docs/adr/0028-delete-on-signoff.md` | Signed 2026-12-11 |
 | U39 | `docs/adr/0027-no-jump-tight-ring.md` | Signed 2026-12-10 |
-| D1–D3, D7, D11, D14, D19, D20, D23–D51, D53–D168, D174, D190, D201–D203, D206, D208–D236, D238, D242–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
+| D53 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (assigned ring places superseded by settle-at-contact, recorded there) |
+| D84 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 |
+| D98 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 |
+| D98a | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (mechanism superseded by adoption; intent stands) |
+| D102 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 |
+| D109 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (process lesson kept in Consequences) |
+| D110 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 |
+| D113 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (bounds/fallback superseded by the geometric solver) |
+| D114 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 |
+| D117 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (tile-only passage superseded by grown passage) |
+| D127 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (cap withdrawn by adoption; recorded retired here) |
+| D131 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (pair-step bound retired here; live crowd rules in 0018/0019/0025) |
+| D132 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 |
+| D134 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 |
+| D135 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (counter withdrawn with the cap) |
+| D143 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (flat-array implementation retired with the tile search; exactness rule stands) |
+| D158 | `docs/adr/0033-ground-passage-and-the-walk.md` | Signed 2026-12-16 (investigation outcome recorded in Consequences) |
+| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D206, D208–D236, D238, D242–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
 
 Rulings made this slice:
 - ADRs numbered from 0001 in migration order (Q11 amended 2026-11-25: owner was wrong; old bank deleted at the end, so no permanent collision). Superseded 2026-11-26: bank rows are deleted on sign-off instead (owner rule), so no terminal bulk deletion.
