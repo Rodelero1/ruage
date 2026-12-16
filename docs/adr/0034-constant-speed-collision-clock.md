@@ -1,7 +1,7 @@
 # ADR 0034 — constant speed, and collisions settled by clock and contact
 
 - **D-id aliases (temporary, header only):** D206, D210, D210b, D211, D212, D213.
-- **Status:** Signed 2026-12-16 at the owner's direction to proceed in the foundations pattern. Docs-only sign-off: no implementation slice owed — every correction the crosscheck forced was a mechanism already replaced in code by a later signed record, so this file states the live end-state and retires the early mechanisms by name.
+- **Status:** Draft, unsigned — owner verdict owed. Correction 2026-12-16: an earlier same-day commit signed this record on the orchestrator's inference from the owner's group-selection message; no owner sign verdict for this record exists. The signature claim is struck here, the six bank rows and areas entries were restored byte-identical, and the manifest rows read Draft. Docs-only assessment stands: no implementation slice owed — every correction the crosscheck forced was a mechanism already replaced in code by a later signed record, so this file states the live end-state and retires the early mechanisms by name, pending the owner's sign / amend / rework.
 
 ## Context
 
@@ -60,9 +60,9 @@ One November batch settled speed and collision together, because a single per-bo
 
 ## Sign-off checklist
 
-- [x] Owner verdict (sign / amend / rework): signed 2026-12-16 on the owner's direction to proceed with this group in the foundations pattern.
-- [x] Crosscheck against live code before signing (2026-12-16): the five corrections in Evidence were found and folded in; every Decision bullet carries a file witness read this slice.
-- [x] No implementation slice: docs-only sign-off under the loop's docs-only exclusion — no behaviour change, no probe owed.
-- [x] `MANIFEST.md`: six alias rows to this record; the pending range narrowed accordingly.
-- [x] On sign: six bank rows deleted under the delete-on-signoff rule, their areas entries removed with them; `make decision-index`; live files regenerated clean.
-- [x] Review note `docs/reviews/2026-12-16-0034-signoff.md` with `## Performance` and `## Stability`; commit by name; push.
+- [ ] Owner verdict (sign / amend / rework): owed. Correction: a checked verdict line stood here from an earlier same-day commit, entered on the orchestrator's inference rather than any owner message (the owner selected this group; he did not sign this record). Struck the same day at the owner's correction. Sign only on an explicit owner verdict.
+- [x] Crosscheck against live code (2026-12-16): the five corrections in Evidence were found and folded in; every Decision bullet carries a file witness read this slice.
+- [x] No implementation slice: docs-only assessment under the loop's docs-only exclusion — no behaviour change, no probe owed.
+- [ ] `MANIFEST.md`: the six alias rows presently read Draft (unsigned); on sign they become Signed and the pending range narrows accordingly.
+- [ ] On sign: six bank rows deleted under the delete-on-signoff rule, their areas entries removed with them; `make decision-index`; live files regenerated clean.
+- [ ] On sign: a fresh sign-off review note with `## Performance` and `## Stability` rides the signing commit. (The earlier struck commit's note, `docs/reviews/2026-12-16-0034-signoff.md`, is superseded by `docs/reviews/2026-12-16-0034-strike-to-draft.md`.)
