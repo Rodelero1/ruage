@@ -32,6 +32,14 @@ pub enum FixedError {
         text: String,
     },
     Overflow,
+    /// Non-positive scale or divisor. A separate variant so the diagnostic never
+    /// borrows `OutOfRange`'s "overflows i64 at scale" wording: a zero divisor
+    /// did not overflow anything, and the divisor must not be stored in the
+    /// public `scale` field. Covers `parse`/`checked_mul` scales and `div_exact`
+    /// divisors (the scale acts as the divisor in renormalisation).
+    InvalidDivisor {
+        divisor: i64,
+    },
     /// Division that does not land on a whole `1/scale` unit. Never rounded.
     Inexact {
         value: i64,
@@ -52,6 +60,9 @@ impl fmt::Display for FixedError {
             }
             FixedError::Malformed { text } => write!(f, "{text:?} is not a decimal number"),
             FixedError::Overflow => write!(f, "fixed-point arithmetic overflowed i64"),
+            FixedError::InvalidDivisor { divisor } => {
+                write!(f, "divisor {divisor} must be positive")
+            }
             FixedError::Inexact { value, divisor } => write!(
                 f,
                 "{value} / {divisor} is not a whole number of scale units; refusing to round"
@@ -79,10 +90,7 @@ impl Fixed {
     /// rounding opportunity.
     pub fn parse(text: &str, scale: i64) -> Result<Self, FixedError> {
         if scale <= 0 {
-            return Err(FixedError::OutOfRange {
-                text: format!("scale {scale}"),
-                scale,
-            });
+            return Err(FixedError::InvalidDivisor { divisor: scale });
         }
 
         let trimmed = text.trim();
@@ -191,10 +199,7 @@ impl Fixed {
     /// Multiply two fixed values, renormalising to `scale`. Rounds half away from zero.
     pub fn checked_mul(self, other: Self, scale: i64) -> Result<Self, FixedError> {
         if scale <= 0 {
-            return Err(FixedError::OutOfRange {
-                text: format!("scale {scale}"),
-                scale,
-            });
+            return Err(FixedError::InvalidDivisor { divisor: scale });
         }
         let product = i128::from(self.0) * i128::from(other.0);
         let rounded = div_round(product, i128::from(scale));
@@ -210,10 +215,7 @@ impl Fixed {
     /// invariant would be an error rather than silently drifted movement.
     pub fn div_exact(self, divisor: i64) -> Result<Self, FixedError> {
         if divisor <= 0 {
-            return Err(FixedError::OutOfRange {
-                text: format!("divisor {divisor}"),
-                scale: divisor,
-            });
+            return Err(FixedError::InvalidDivisor { divisor });
         }
         if self.0 % divisor != 0 {
             return Err(FixedError::Inexact {
@@ -381,7 +383,7 @@ mod tests {
 
         assert!(matches!(
             Fixed::from_raw(1).div_exact(0),
-            Err(FixedError::OutOfRange { .. })
+            Err(FixedError::InvalidDivisor { .. })
         ));
     }
 
@@ -391,5 +393,27 @@ mod tests {
         let b = Fixed::parse("0.4", S).unwrap();
         assert_eq!(a.checked_add(b).unwrap().raw(), 35_000);
         assert_eq!(a.checked_add(b).unwrap().checked_sub(b).unwrap(), a);
+    }
+
+    #[test]
+    fn div_exact_zero_names_divisor() {
+        let msg = Fixed::from_raw(1).div_exact(0).unwrap_err().to_string();
+        assert!(msg.contains("divisor"), "must name divisor, got {msg:?}");
+        assert!(!msg.contains("scale"), "must not say scale, got {msg:?}");
+        assert!(
+            !msg.contains("overflows"),
+            "must not say overflows, got {msg:?}"
+        );
+    }
+
+    #[test]
+    fn parse_zero_scale_names_divisor() {
+        let msg = Fixed::parse("1.35", 0).unwrap_err().to_string();
+        assert!(msg.contains("divisor"), "must name divisor, got {msg:?}");
+        assert!(!msg.contains("scale"), "must not say scale, got {msg:?}");
+        assert!(
+            !msg.contains("overflows"),
+            "must not say overflows, got {msg:?}"
+        );
     }
 }
