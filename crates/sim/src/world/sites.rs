@@ -355,34 +355,47 @@ impl World {
         ))
     }
 
-    /// **Bound a recorded stance to the plot** (ADR 0035 invariants 2+4): the
-    /// candidate stands only on/inside the farm's footprint rectangle; anything
-    /// outside falls back to the diagram spot for `spot`, inside by construction.
-    /// The trap is `gather_route`'s reach gate, which accepts a planner end up
-    /// to two tiles outside the footprint (a walled plot ends beside its ring),
-    /// while `decide` takes whenever settled within one step of the stance with
-    /// no plot bound of its own — an outside stance licensed taking from outside.
-    /// A certified end beside an in-plot obstruction (a tree or a man on the spot)
-    /// lies inside the rectangle and stands, so those men still till.
-    pub(crate) fn farm_stance_inside_plot(
-        &self,
-        farm: EntityId,
-        spot: u8,
-        candidate: (Fixed, Fixed),
-    ) -> (Fixed, Fixed) {
-        let diagram = || {
-            self.farm_spot_point(farm, spot)
-                .unwrap_or((Fixed::ZERO, Fixed::ZERO))
+    /// **Is a farmer's whole body inside the farm plot** (ADR 0035 invariants
+    /// 2+4): his centre inset by his own body radius (`body_radius`) from every
+    /// side of the farm's footprint rectangle — the same inset the invariant
+    /// fixture judges a farmer already working by (`tests/invariants.rs` farm
+    /// branch). This is the take gate's plot bound, not the stance's: the
+    /// stance is the planner-certified route end wherever it lies (a walled
+    /// plot's end is outside the ring, two tiles out at the reach gate), and
+    /// `decide` takes only when settled there *and* this holds — so a man
+    /// settled outside the plot stands at ground he can reach and never takes
+    /// from outside it, while a certified end beside an in-plot obstruction
+    /// (a tree or a man on the spot) is inset by far more than a radius and
+    /// still tills. Derived from the farm entity in hand, like
+    /// `farm_spot_point_of`; either entity unitless, or no footprint, fails closed.
+    pub(crate) fn farm_body_inside_plot(&self, farm: &Entity, farmer: &Entity) -> bool {
+        let anchor = self.tile_of(farm.position);
+        // **Fail closed on both entities**: a farm with no unit/footprint has no
+        // plot to be inside, and a farmer with no unit has radius 0 by
+        // `body_radius`'s default — he would pass as a point inside the plot.
+        let Some(unit) = farm.unit else {
+            return false;
         };
-        let Some((ax, ay, wide, tall)) = self.footprint_rect(farm) else {
-            return diagram();
+        if farmer.unit.is_none() {
+            return false;
+        }
+        let Some((width, height)) = self.units.as_ref().and_then(|units| units.footprint(unit))
+        else {
+            return false;
+        };
+        let (Ok(wide), Ok(tall)) = (u16::try_from(width), u16::try_from(height)) else {
+            return false;
         };
         let scale = self.scale;
-        let inside = candidate.0.raw() >= i64::from(ax) * scale
-            && candidate.0.raw() <= i64::from(ax.saturating_add(wide)) * scale
-            && candidate.1.raw() >= i64::from(ay) * scale
-            && candidate.1.raw() <= i64::from(ay.saturating_add(tall)) * scale;
-        if inside { candidate } else { diagram() }
+        let radius = self.body_radius(farmer.unit);
+        let left = i64::from(anchor.0) * scale;
+        let top = i64::from(anchor.1) * scale;
+        let right = i64::from(anchor.0.saturating_add(wide)) * scale;
+        let bottom = i64::from(anchor.1.saturating_add(tall)) * scale;
+        farmer.position.0.raw() - left >= radius
+            && right - farmer.position.0.raw() >= radius
+            && farmer.position.1.raw() - top >= radius
+            && bottom - farmer.position.1.raw() >= radius
     }
 
     /// **A building's footprint as a rectangle**: anchor tile and size, which is what a builder's "am I on it?" question

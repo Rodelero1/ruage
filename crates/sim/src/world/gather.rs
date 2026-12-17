@@ -482,16 +482,14 @@ impl World {
             }
         };
         // **The stance is where this route ends** (ADR 0035 invariant 4): on open ground the
-        // spot itself, beside an obstruction the planner's closest certified point. Recorded
-        // here, at the one plan every later walk to this spot is judged against.
+        // spot itself, beside an obstruction the planner's closest certified point — recorded
+        // as certified, even outside the plot (a walled plot ends beside its ring): the
+        // take gate in `decide`, not the stance, is what bounds taking to the plot.
         let stance = if self
             .find(node)
             .is_some_and(|entity| self.is_farm_role(entity))
         {
-            // Bound to the plot (ADR 0035 invariants 2+4): this route's end may
-            // stop up to two tiles outside the footprint at the reach gate.
-            let candidate = route.last().copied().unwrap_or((Fixed::ZERO, Fixed::ZERO));
-            self.farm_stance_inside_plot(node, 0, candidate)
+            route.last().copied().unwrap_or((Fixed::ZERO, Fixed::ZERO))
         } else {
             (Fixed::ZERO, Fixed::ZERO)
         };

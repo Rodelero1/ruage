@@ -418,13 +418,9 @@ impl World {
                             ..Route::default()
                         },
                     );
-                    // Bound to the plot (ADR 0035 invariants 2+4): this advance's
-                    // certified end may stop outside the footprint.
-                    let next_spot = match self.find(worker).map(|entity| entity.task) {
-                        Some(Task::Gather { spot, .. }) => spot,
-                        _ => 0,
-                    };
-                    let stance = self.farm_stance_inside_plot(node, next_spot, candidate);
+                    // The certified end as it stands, outside the plot or not:
+                    // the take gate in `decide` bounds taking to the plot.
+                    let stance = candidate;
                     if let Some(entity) = self.find_mut(worker)
                         && let Task::Gather { stance: slot, .. } = &mut entity.task
                     {
@@ -713,9 +709,9 @@ impl World {
                 if is_farm
                     && let Some(last) = route.as_ref().and_then(|route| route.last().copied())
                 {
-                    // Bound to the plot (ADR 0035 invariants 2+4): this return
-                    // route's certified end may stop outside the footprint.
-                    stance = self.farm_stance_inside_plot(node, spot, last);
+                    // The certified end as it stands, outside the plot or not:
+                    // the take gate in `decide` bounds taking to the plot.
+                    stance = last;
                 }
                 if let Some(route) = route {
                     self.put_route(
@@ -1794,7 +1790,16 @@ impl World {
                             dx * dx + dy * dy <= i128::from(step) * i128::from(step)
                         })
                     };
-                    let taking_at = if is_farm { settled_at_spot } else { at_node };
+                    // **Settle and take are different questions** (ADR 0035 invariants
+                    // 2+4): settled is standing on the certified stance, wherever the
+                    // planner could certify it; taking additionally needs his whole
+                    // body inside the plot. A walled-out man settles at the certified
+                    // end outside the ring and never takes there.
+                    let taking_at = if is_farm {
+                        settled_at_spot && self.farm_body_inside_plot(&node_entity, entity)
+                    } else {
+                        at_node
+                    };
 
                     // **No seat is walked to any more** (D293, owner 2026-11-19: *"Drop it and let the crowds jam"*). The settle
                     // arm used to walk a gatherer the last half tile onto a private place round the node, one man per point, so no
@@ -2034,6 +2039,18 @@ impl World {
                             }
                             (Fixed::ZERO, Fixed::ZERO)
                         }
+                    } else if is_farm && settled_at_spot {
+                        // **Settled outside the plot, he stands at his stance** (ADR 0035
+                        // invariants 2+4): the take gate above is closed — settled, but
+                        // his body is not inside the plot — so there is nothing to walk
+                        // to. Falling through to the generic arm stepped him toward the
+                        // anchor and the farm arm walked him back, an endless
+                        // stance<->anchor oscillation a tick. Standing is the whole
+                        // answer here: he stands at his stance with the order for its
+                        // life — no retask path owns a settled-outside farm man (the
+                        // square-refusal block is resource-gated) — until re-ordered
+                        // or the farm is gone.
+                        (Fixed::ZERO, Fixed::ZERO)
                     } else if matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0)
                     {
                         // **A man already taking from the node does not walk at it** (D246, the owner's rule 4). This is the

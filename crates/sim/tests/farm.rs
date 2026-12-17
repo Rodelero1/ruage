@@ -1083,8 +1083,12 @@ fn a_spent_farm_with_no_free_seat_idles() {
 /// invariants 2+4): a closed palisade ring round the 3x3 plot makes the plot
 /// unreachable to enter, but the planner's certified end stops beside the ring
 /// — within the 2-tile reach gate, so the order is taken. The stance recorded
-/// from that end must not license taking there: stance is inside the plot or
-/// it is the diagram spot, and a man who cannot enter never settles.
+/// from that end is the certified point outside the ring (settle is asked of
+/// ground he can stand on); the take gate in `decide` — settled *and* his
+/// whole body inside the plot — is what must not license taking there. He
+/// settles at the ring, stands there, and planning goes flat (the churn and
+/// stationarity pins below), instead of pressing an unreachable in-plot
+/// stance and re-planning — or oscillating stance<->anchor — for ever.
 #[test]
 fn a_farmer_walled_out_of_his_plot_never_takes_from_outside_the_plot() {
     let Some(mut world) = fresh() else {
@@ -1148,6 +1152,19 @@ fn a_farmer_walled_out_of_his_plot_never_takes_from_outside_the_plot() {
         .expect("the certified end beside the ring is within the 2-tile reach gate");
     let plot = (x * scale, y * scale, (x + 3) * scale, (y + 3) * scale);
     let farm_before = world.entity(farm).expect("the plot").amount.raw();
+    // **Churn pin**: he reaches the ring within the first ticks and then either
+    // presses on and keeps re-planning (measured on the pre-fix code: 100 plans
+    // in ticks 1500..3000, `routes_planned` at the public seam) or settles once
+    // at the certified end outside and plans no more. The second half must be flat.
+    let mut plans_at_half = None;
+    // **Stationarity pin**: flat planning is not enough — settled outside the
+    // plot he must also *stand* at the certified end. Record where he stands
+    // at the midpoint and every later tick he is anywhere else (the round-1
+    // code oscillated stance -> anchor -> stance, 800 raw a tick).
+    let mut pos_at_half: Option<(i64, i64)> = None;
+    let mut moved_ticks = 0u32;
+    let mut first_away: Option<(i64, i64)> = None;
+    let mut first_away_tick = 0u32;
     for tick in 0..3_000 {
         world.step().expect("stepping");
         let Some(entity) = world.entity(farmer) else {
@@ -1158,10 +1175,31 @@ fn a_farmer_walled_out_of_his_plot_never_takes_from_outside_the_plot() {
         assert!(
             inside || entity.carry.raw() == 0,
             "tick {tick}: the farmer took from outside the plot at ({px}, {py}) \
-             (plot {plot:?}, carry {}): stance was recorded outside the footprint",
+             (plot {plot:?}, carry {}): the take gate let a man settled outside \
+             the footprint take",
             entity.carry.raw()
         );
+        if tick == 1_500 {
+            plans_at_half = Some(world.routes_planned());
+            pos_at_half = Some((px, py));
+        } else if tick > 1_500 && pos_at_half.is_some_and(|at_half| at_half != (px, py)) {
+            moved_ticks += 1;
+            if first_away.is_none() {
+                first_away = Some((px, py));
+                first_away_tick = tick;
+            }
+        }
     }
+    let plans_half = plans_at_half.expect("the run passed its midpoint");
+    let plans_growth = world.routes_planned() - plans_half;
+    assert!(
+        plans_growth <= 10,
+        "planning did not go flat after the walled-out farmer settled: \
+         {plans_growth} plans in ticks 1500..3000 (repaths total {}): \
+         he is pressing the ring and re-planning instead of standing at \
+         the certified end outside the plot",
+        world.repaths()
+    );
     assert_eq!(
         world.entity(farm).expect("the plot").amount.raw(),
         farm_before,
@@ -1170,7 +1208,23 @@ fn a_farmer_walled_out_of_his_plot_never_takes_from_outside_the_plot() {
     assert_eq!(
         world.entity(farmer).map(|entity| entity.carry.raw()),
         Some(0),
-        "the walled-out farmer's carry stayed empty while he pressed at the ring"
+        "the walled-out farmer's carry stayed empty while he stood settled at the ring"
+    );
+    assert_eq!(
+        moved_ticks, 0,
+        "the settled-outside farmer did not stand at his stance: at \
+         {pos_at_half:?} at tick 1500, then away from it on {moved_ticks} of \
+         ticks 1501..3000 (first away to {first_away:?} at tick \
+         {first_away_tick}) — he steps toward the anchor and back instead of \
+         standing settled with the gate closed"
+    );
+    assert!(
+        matches!(
+            world.entity(farmer).map(|entity| entity.task),
+            Some(Task::Gather { .. })
+        ),
+        "the walled-out farmer's task at the end is not still Gather: {:?}",
+        world.entity(farmer).map(|entity| entity.task)
     );
 }
 

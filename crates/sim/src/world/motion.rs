@@ -581,8 +581,8 @@ impl World {
     /// instead of walking at the occupied one for ever. A non-farm gather's stance is inert
     /// and never written.
     fn note_farm_stance(&mut self, id: EntityId, stance: (Fixed, Fixed)) {
-        let (node, spot) = match self.find(id).map(|entity| entity.task) {
-            Some(Task::Gather { node, spot, .. }) => (node, spot),
+        let node = match self.find(id).map(|entity| entity.task) {
+            Some(Task::Gather { node, .. }) => node,
             _ => return,
         };
         if !self
@@ -591,9 +591,10 @@ impl World {
         {
             return;
         }
-        // Bound to the plot (ADR 0035 invariants 2+4): a re-plan's certified end
-        // may stop outside the footprint.
-        let stance = self.farm_stance_inside_plot(node, spot, stance);
+        // The certified end as it stands, outside the plot or not: the take
+        // gate in `decide` bounds taking to the plot, so a re-plan that ends
+        // beside a walled ring settles him there instead of aiming him at an
+        // unreachable diagram point inside it for ever.
         if let Some(entity) = self.find_mut(id)
             && let Task::Gather { stance: slot, .. } = &mut entity.task
         {

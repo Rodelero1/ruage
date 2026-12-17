@@ -564,7 +564,10 @@ pub enum Task {
         /// route the planner certified to it (the spot itself on open ground, its closest
         /// reachable point when a tree or a stander covers the spot). Recorded at plan time
         /// and on every re-plan to the same spot, so "settled" is asked of a point he can
-        /// stand on, never of the diagram spot he may not be able to reach. `(0, 0)` off a farm.
+        /// stand on, never of the diagram spot he may not be able to reach. Whether settled
+        /// there also entitles him to take is a separate gate in `decide` (his whole body
+        /// inside the plot), so a stance certified outside a walled plot settles him
+        /// without letting him take. `(0, 0)` off a farm.
         stance: (Fixed, Fixed),
         /// The fraction accumulated toward the next **whole** unit, always under one unit. Resources are whole numbers:
         /// a villager carries `10` wood, never `9.27`, and a node holds `100`, never `87.4` (0 A.D.'s

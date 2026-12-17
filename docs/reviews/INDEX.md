@@ -2,14 +2,15 @@
 
 # Review notes
 
-**419 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**420 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-12-17 (2)
+## 2026-12-17 (3)
 
 - **Review — OCR follow-up fixes for the farm spot cycle (2026-12-17)** — `2026-12-17-farm-ocr-fixes.md` · Owner-requested OCR check after the farm landing: OCR now responds (commit-scope review of
 - **Review — farm spot cycle lands ADR 0035 invariant 4 (2026-12-17)** — `2026-12-17-farm-spot-cycle.md` · Build-review-loop: build general on opencode-go/muse-ember-1.1 (rust-best-practices + tdd loaded each round), review review on opencode-go/deepseek-v4.1-flash ...
+- **Review — settle/take separation for the farm stance (2026-12-17)** — `2026-12-17-farm-stance-take-gate.md` · Post-landing commit-scope OCR of a02c1d6 found one medium: bounding stance to the diagram
 
 ## 2026-12-16 (11)
 
