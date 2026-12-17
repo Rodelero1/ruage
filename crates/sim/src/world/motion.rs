@@ -521,6 +521,22 @@ impl World {
         }
     }
 
+    /// **A man settled at his work never moves, whichever side of the contact he
+    /// stands on**: a gatherer with progress on the task (taking), or a
+    /// gatherer/builder whose route is spent (standing at his node/site). One
+    /// definition for both sides — the mover-side exemption in
+    /// `younger_must_go_round` and the blocker-side arm in `will_give_way` must
+    /// agree, or a later task shape added to one copy alone reopens the
+    /// stale-route misread on the other.
+    fn settled_at_work(&self, entity: &Entity) -> bool {
+        matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0)
+            || (matches!(entity.task, Task::Gather { .. } | Task::Build { .. })
+                && self
+                    .paths
+                    .get(&entity.id)
+                    .is_none_or(|route| route.points.is_empty()))
+    }
+
     /// **Whether this refused mover is the one who must go round** (owner-directed
     /// 2026-12-17). He must unless every blocker is younger than him *and* can give way
     /// himself:
@@ -543,24 +559,6 @@ impl World {
     /// Multi-blocker: **any** blocker matching the first two arms makes the mover replan
     /// round the whole held list, as today. Only an all-younger, all-give-way crowd lets
     /// the older mover keep his route and stand at contact until they clear.
-    /// **A man settled at his work never moves, whichever side of the contact he
-    /// stands on**: a gatherer with progress on the task (taking), or a
-    /// gatherer/builder whose route is spent (standing at his node/site). One
-    /// definition for both sides — the mover-side exemption in
-    /// `younger_must_go_round` and the blocker-side arm in `will_give_way` must
-    /// agree, or a later task shape added to one copy alone reopens the
-    /// stale-route misread on the other.
-    fn settled_at_work(&self, id: EntityId) -> bool {
-        self.find(id).is_some_and(|entity| {
-            matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0)
-                || (matches!(entity.task, Task::Gather { .. } | Task::Build { .. })
-                    && self
-                        .paths
-                        .get(&id)
-                        .is_none_or(|route| route.points.is_empty()))
-        })
-    }
-
     fn younger_must_go_round(
         &self,
         id: EntityId,
@@ -579,7 +577,10 @@ impl World {
         // delta is the other half of that hold). A gatherer still walking to the node -
         // progress 0, live route - is **not** exempt: the gate applies to him in full,
         // which is what the TC-lane trio's leaver needs.
-        if self.settled_at_work(id) {
+        if self
+            .find(id)
+            .is_some_and(|entity| self.settled_at_work(entity))
+        {
             return true;
         }
         for (blocker, _) in blockers {
@@ -682,7 +683,7 @@ impl World {
         // read true for a man who will never move
         // (`head_on::an_older_walker_replans_round_a_taking_gatherer_in_his_lane`).
         // The spent-route arm covers the gatherer/builder decide hands nothing.
-        if self.settled_at_work(blocker) {
+        if self.settled_at_work(entity) {
             return false;
         }
         let Some(mover_entity) = self.find(mover) else {

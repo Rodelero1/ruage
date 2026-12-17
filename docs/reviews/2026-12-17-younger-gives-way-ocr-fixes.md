@@ -64,9 +64,19 @@ predicates in code and fixed at landing the same day (orchestrator-applied extra
 suite as guard — full suite held at the baseline 9 failures, targeted head_on/farm/
 invariants/overlap/replan green): the settled-at-work predicate now lives once as
 `settled_at_work(id)` called from both sides of the contact (mover exemption and blocker
-exclusion must agree by construction), and `walk_the_step`'s `goal_guarded` check calls the
+exclusion must agree by construction — signature later widened to `&Entity`, see pass 3), and `walk_the_step`'s `goal_guarded` check calls the
 shared `goal_inside_blocker_box` helper (its `plain_walk` guard already proves the helper's
 target-less precondition, so the answer is identical). No behaviour change intended or
-measured. A third OCR pass over this amend commit follows; any further low-only findings
-will be recorded as accepted follow-ups rather than chased indefinitely — the duplication
-class this pass closed was the last copy of either predicate in the file.
+measured.
+
+## Third OCR pass over `7218544` (2026-12-17, same day)
+
+Two further lows, both verified and fixed at landing: (1) the extraction had split
+`younger_must_go_round`'s doc block — `settled_at_work` now sits above that doc so rustdoc
+attaches the gate contract to the gate again; (2) `settled_at_work` re-scanned `find(id)`
+though `will_give_way` already held the blocker entity — the helper now takes `&Entity`
+(one `find` per side, none duplicated). Behaviour-identical by construction; full suite
+held at 710 passed / 9 baseline failures / 21 ignored after the change. A fourth pass over
+this commit follows; per the stop rule stated in the second-pass section, any further
+low-only findings are recorded here as accepted follow-ups, not chased — both predicates
+now have exactly one definition each in the file.
