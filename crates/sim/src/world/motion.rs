@@ -80,6 +80,26 @@ impl World {
                 self.record_step(index, id, StepDecision::Paused);
                 continue;
             }
+            // **A man at work does not walk his route tail** (D246: a villager is never
+            // nudged off the ground he is working). `decide` hands a taking gatherer
+            // (0,0), but the zero-delta route walk below would still step him along a
+            // stale tail point past his taking place - one 800-raw step while progress
+            // ran, measured in `overlap::a_newcomer_does_not_move_the_working_gatherers`
+            // once the age gate stopped the refusals that used to redraw (and spend)
+            // that tail. Standing him here is the same stand `decide` already answered;
+            // the tail spends when he next walks for a load or a new order, on a fresh
+            // route.
+            if dx == Fixed::ZERO && dy == Fixed::ZERO {
+                let taking = self.entities.get(index).is_some_and(|entity| {
+                    entity.id == id
+                        && matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0)
+                });
+                if taking {
+                    self.record_step(index, id, StepDecision::Idle);
+                    self.stalled.remove(&id);
+                    continue;
+                }
+            }
             // A zero delta with route left still walks: the underfoot waypoint spends inside
             // `walk_the_step` (gap-0 arm) and the step budget comes from `speed / tick_rate`, not the
             // handed vector. Only a body with no waypoint left stands as `Idle` here.
@@ -118,7 +138,7 @@ impl World {
                     Fixed::from_raw(dy.raw() * step / length),
                 )
             };
-            let mut blockers: Vec<crate::ground::Clear> = Vec::new();
+            let mut blockers: Vec<(EntityId, crate::ground::Clear)> = Vec::new();
             let (taken, why) =
                 self.walk_the_step(id, direction, step, &mut pauses, &mut blockers)?;
             self.record_step(index, id, why);
@@ -131,7 +151,20 @@ impl World {
             // 600 ticks against a rester who never moved). The head-on winner keeps his step *and* re-plans on the
             // tick the press refused him - that is what makes a crowd spread rather than stack - and a taken step
             // through the same bodies the next tick replans nothing.
-            if !blockers.is_empty() && taken == (Fixed::ZERO, Fixed::ZERO) {
+            //
+            // **...and only when the mover is the one who must go round** (owner-directed
+            // 2026-12-17, the TC-lane sidestep loop). A mover older than every blocker keeps
+            // his route: the press floor already left him at contact, and a younger blocker
+            // with a walk of his own replans round the older on his own refused step and
+            // sidesteps once his drawn pause expires. Re-planning both men round each other
+            // every refused tick is the storm that loop measured. The gate is per-tick, not a
+            // latch: a blocker who stops being able to give way (a rester, a worker at his
+            // node, a goal-sitter) re-opens the re-plan on the next refusal - see
+            // `younger_must_go_round`.
+            if !blockers.is_empty()
+                && taken == (Fixed::ZERO, Fixed::ZERO)
+                && self.younger_must_go_round(id, &blockers)
+            {
                 self.replan_around_bodies(id, &blockers);
             }
             // **A ground refusal buys one new route** - the original re-plans on a terrain collision, and the throttle keeps
@@ -225,7 +258,7 @@ impl World {
         direction: (Fixed, Fixed),
         step: i64,
         pauses: &mut Vec<(EntityId, EntityId)>,
-        blockers: &mut Vec<crate::ground::Clear>,
+        blockers: &mut Vec<(EntityId, crate::ground::Clear)>,
     ) -> Result<((Fixed, Fixed), StepDecision), SimError> {
         let Some(start) = self.position(id) else {
             return Ok(((Fixed::ZERO, Fixed::ZERO), StepDecision::Idle));
@@ -488,6 +521,220 @@ impl World {
         }
     }
 
+    /// **Whether this refused mover is the one who must go round** (owner-directed
+    /// 2026-12-17). He must unless every blocker is younger than him *and* can give way
+    /// himself:
+    ///
+    /// * a blocker **older** than the mover makes the mover the younger of the pair, so he
+    ///   replans round the older as today - the older's own refused step drew the pause on
+    ///   him, his re-plan sidesteps, and the route executes after the pause expires (the
+    ///   paused arm in `move_bodies` stands him, route kept, for exactly the drawn ticks);
+    /// * a blocker who **cannot give way** - no live route and no walk left to walk on:
+    ///   an idle rester, a man working at his node or site, a finished goal-sitter - will
+    ///   never sidestep, so the mover replans round him as today. Gating those out too is
+    ///   what froze crowds before (D279): the re-plan is the only answer a stationary man
+    ///   leaves. `replan::a_stopped_friend_is_only_walked_through_after_the_replan` and
+    ///   `head_on::a_mid_lane_rester_is_answered_by_pause_and_replan` pin exactly this arm;
+    /// * a **target-less walk whose goal a blocker holds** keeps Hammer A's seat in the
+    ///   avoid list, and the re-plan is the ejection out of that box: gating it would
+    ///   freeze an older mover inside contact for the match. So the seat case replans
+    ///   regardless of age, exactly as `keep_seat` in `replan_around_bodies` scopes it.
+    ///
+    /// Multi-blocker: **any** blocker matching the first two arms makes the mover replan
+    /// round the whole held list, as today. Only an all-younger, all-give-way crowd lets
+    /// the older mover keep his route and stand at contact until they clear.
+    fn younger_must_go_round(
+        &self,
+        id: EntityId,
+        blockers: &[(EntityId, crate::ground::Clear)],
+    ) -> bool {
+        // **A man settled at his work replans as today (conservative fallback).** Exactly
+        // two mover shapes are exempt: a gatherer with progress on the task (taking), and
+        // a gatherer or builder whose route is spent (standing at his node/site - this
+        // arm also covers a farmer between spots carrying a leftover progress fraction
+        // toward his next whole unit, whose walk to the next stance is a work walk, not a
+        // lane pass). Neither is walking anywhere the gate can protect: his refused step
+        // is incidental contact at the place he works, and the re-plan redraw to his
+        // stance is the hold that keeps him there
+        // (`overlap::a_newcomer_does_not_move_the_working_gatherers` pins the working man
+        // never leaving his ground; the movement-pass stand for a taking man handed zero
+        // delta is the other half of that hold). A gatherer still walking to the node -
+        // progress 0, live route - is **not** exempt: the gate applies to him in full,
+        // which is what the TC-lane trio's leaver needs.
+        let settled_at_work = self.find(id).is_some_and(|entity| {
+            matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0)
+                || (matches!(entity.task, Task::Gather { .. } | Task::Build { .. })
+                    && self
+                        .paths
+                        .get(&id)
+                        .is_none_or(|route| route.points.is_empty()))
+        });
+        if settled_at_work {
+            return true;
+        }
+        for (blocker, _) in blockers {
+            if blocker.0 < id.0 || !self.will_give_way(id, *blocker) {
+                return true;
+            }
+        }
+        // Hammer A seat exception (see above): a target-less walk aimed at a goal a
+        // blocker stands inside replans round him whatever their ages.
+        let target_less = matches!(
+            self.find(id).map(|entity| entity.task),
+            Some(Task::Move { target: None, .. })
+        );
+        target_less
+            && self.replan_goal(id).is_some_and(|goal| {
+                blockers.iter().any(|(_, clear)| {
+                    (goal.0.raw() - clear.at.0).abs() <= clear.half.0 + clear.reach
+                        && (goal.1.raw() - clear.at.1).abs() <= clear.half.1 + clear.reach
+                })
+            })
+    }
+
+    /// **Whether a blocker will sidestep on his own refused step** (2026-12-17): he has a
+    /// walk of his own to execute - a live route (moving, or paused with the route kept:
+    /// the pause arm stands him for the drawn ticks and then the route runs), or a spent
+    /// route he still walks on from his task aim (`Move`/`Hunt` at their point, a carrier
+    /// at his wall point - `decide` hands both a delta every tick). A man settled at work
+    /// or standing idle has neither: his route is spent and `decide` hands him nothing, so
+    /// nobody will ever move him - the mover must go round.
+    ///
+    /// **And his walk must actually run into the mover.** A younger man ahead of the mover
+    /// walking the same way (a queue leader, a fleeing runner), or beside him converging
+    /// on the same bush, never has a step refused *by the mover*, so he never re-plans
+    /// round him - waiting for him to sidestep is waiting for ever, and his own stack of
+    /// refused ticks then re-tasks him in `decide` (measured:
+    /// `gather_standoff_rule::three_gatherers_all_work_the_same_square` under a
+    /// route-live-only test). The test is the press floor's own, run for the blocker: his
+    /// next landing, one whole step toward his aim, pressed deeper into the mover's box
+    /// than where he stands. Only then will his step be refused by the mover, his own
+    /// trigger fire (an older blocker exists for him), and the sidestep route be drawn.
+    ///
+    /// **And he must be getting on with it.** The gate stands the mover at contact, and
+    /// contact re-draws the blocker's pause every time it expires (the press scan pauses
+    /// the higher id on every touching tick it is drawn), so a genuine sidestep runs at
+    /// one step in three ticks (ally) - the mover's own refused count is no measure of
+    /// that, and a wait bound on it cuts the sidestep in half (measured on the pair
+    /// fixture: 20 ticks). What measures it is the blocker: paused (his pause is running
+    /// out) or moved within one pause window (his sidestep is executing). A blocker doing
+    /// neither - standing unpaused, unmoved, his re-plans coming back at his own feet -
+    /// is not giving way however live his route looks (measured, frozen for 3,000 ticks:
+    /// `evasion::a_stale_route_never_stacks_through_the_body_it_meets` under a
+    /// route-live-only test). When he stops progressing the mover replans round him on
+    /// that very tick, so the gate can never be a hard freeze.
+    ///
+    /// **Or he is the head of the mover's queue.** An ally ahead of the mover, progressing
+    /// toward a goal farther from the mover than he stands, is walked behind, not round:
+    /// the follower holds contact and the file drains in order, exactly as today. Only an
+    /// ally qualifies - an enemy ahead is a fleeing target and the chase replans round him
+    /// as today.
+    ///
+    /// **Or his route is already the sidestep.** Once the blocker's own trigger has fired
+    /// he holds a route drawn after the mover stopped moving (its stamp is at or after
+    /// the mover's last step - the past test's own comparison), bending round the mover
+    /// to a corner of his box. Executing that bend may run tangential or even away from
+    /// the mover's centre for ticks at a time, so the heading test alone would release
+    /// the mover back into replanning mid-sidestep - the dance this gate exists to stop.
+    /// A progressing blocker whose route was drawn since the mover last moved is already
+    /// giving way, whatever his next waypoint is.
+    fn will_give_way(&self, mover: EntityId, blocker: EntityId) -> bool {
+        let Some(entity) = self.find(blocker) else {
+            return false;
+        };
+        if entity.kind != EntityKind::Unit {
+            return false;
+        }
+        let Some(mover_entity) = self.find(mover) else {
+            return false;
+        };
+        // The move window covers one whole pause-and-move cycle: the longest drawn
+        // pause (other player) plus the move tick itself. On the tick a sidestepping
+        // man resumes, his pause has just hit zero and his last step is a pause old.
+        // The window is bounded and scales with tick rate (pause ms x rate): a false
+        // positive here - a blocker wrongly read as progressing - delays the mover's
+        // re-plan by at most that window, never freezes him.
+        let rate = i64::from(self.tick_rate_hz.max(1));
+        let window =
+            u64::try_from((crate::PAUSE_OTHER_MS * rate / 1_000).max(1)).unwrap_or(u64::MAX) + 1;
+        let progressing = entity.pause_remaining > 0
+            || (self.tick.saturating_sub(window) <= entity.last_moved
+                && entity.last_moved != entity.born);
+        if !progressing {
+            return false;
+        }
+        let aim = match self.next_waypoint(blocker) {
+            Some(point) => point,
+            None => match entity.task {
+                Task::Move { to, .. } | Task::Hunt { to } => to,
+                Task::Return { drop, .. } => {
+                    let radius = self.body_radius(entity.unit);
+                    self.wall_point(entity.position, drop, radius)
+                        .unwrap_or(entity.position)
+                }
+                _ => return false,
+            },
+        };
+        let (heading_in, queueing) = if aim == entity.position {
+            (false, false)
+        } else {
+            match entity.speed.div_exact(i64::from(self.tick_rate_hz.max(1))) {
+                Err(_) => (false, false),
+                Ok(step) => {
+                    let (dx, dy) = step_towards(entity.position, aim, step.raw());
+                    let landing = (entity.position.0.raw() + dx, entity.position.1.raw() + dy);
+                    let reach = self.reach_raw(entity.unit, mover_entity.unit);
+                    let here_gap = (mover_entity.position.0.raw() - entity.position.0.raw())
+                        .abs()
+                        .max((mover_entity.position.1.raw() - entity.position.1.raw()).abs());
+                    let landing_gap = (mover_entity.position.0.raw() - landing.0)
+                        .abs()
+                        .max((mover_entity.position.1.raw() - landing.1).abs());
+                    // One step of tolerance: at the tick the mover was refused, the blocker's
+                    // own landing can sit exactly at the reach (he is a step farther on than
+                    // the mover's landing that touched him), and his aim beyond the mover
+                    // enters the box anyway.
+                    let heading = landing_gap < here_gap
+                        && (landing_gap < reach + step.raw().max(0)
+                            || crate::segment_enters_open_box(
+                                entity.position.0.raw(),
+                                entity.position.1.raw(),
+                                aim.0.raw(),
+                                aim.1.raw(),
+                                mover_entity.position.0.raw(),
+                                mover_entity.position.1.raw(),
+                                reach,
+                            ));
+                    // **A queue leader is given way to as well**: an ally ahead of the mover,
+                    // walking his own walk away from him toward a goal farther off than he
+                    // stands (the man at the head of the file to the bush, the carrier in
+                    // front of the queue for the drop). The follower queues behind him at
+                    // contact instead of re-planning round him every tick - that is today's
+                    // queue shape, and the gate must not un-form it. An enemy ahead is a
+                    // fleeing target, not a queue: the chase replans round him as today
+                    // (`stances::a_defensive_unit_gives_up_a_chase_beyond_its_ground`).
+                    let queue = mover_entity.player == entity.player
+                        && landing_gap >= here_gap
+                        && self.replan_goal(blocker).is_some_and(|goal| {
+                            let from_mover = |point: (Fixed, Fixed)| {
+                                let dx = i128::from(point.0.raw() - mover_entity.position.0.raw());
+                                let dy = i128::from(point.1.raw() - mover_entity.position.1.raw());
+                                dx * dx + dy * dy
+                            };
+                            from_mover(goal) > from_mover(entity.position)
+                        });
+                    (heading, queue)
+                }
+            }
+        };
+        heading_in
+            || queueing
+            || self
+                .paths
+                .get(&blocker)
+                .is_some_and(|route| route.created >= mover_entity.last_moved)
+    }
+
     /// **Plan the same goal again, round the bodies that refused the step** (D281).
     ///
     /// The goal is the route's own last point, so the re-plan does not drift toward a tile centre. A search that fails leaves the
@@ -501,7 +748,11 @@ impl World {
     /// same route straight through him, and ended **0 raw** from the man it was passing (measured at tick 176 of
     /// `replan::a_stopped_friend_is_only_walked_through_after_the_replan`), which reads to a player as one villager standing inside
     /// another for ever.
-    fn replan_around_bodies(&mut self, id: EntityId, blockers: &[crate::ground::Clear]) {
+    fn replan_around_bodies(
+        &mut self,
+        id: EntityId,
+        blockers: &[(EntityId, crate::ground::Clear)],
+    ) {
         let Some(goal) = self.replan_goal(id) else {
             return;
         };
@@ -527,7 +778,7 @@ impl World {
         ) && {
             let seat = self.replan_goal(id);
             seat.is_some_and(|goal| {
-                blockers.iter().any(|clear| {
+                blockers.iter().any(|(_, clear)| {
                     (goal.0.raw() - clear.at.0).abs() <= clear.half.0 + clear.reach
                         && (goal.1.raw() - clear.at.1).abs() <= clear.half.1 + clear.reach
                 })
@@ -543,6 +794,7 @@ impl World {
         let held: Vec<crate::ground::Clear> = blockers
             .iter()
             .copied()
+            .map(|(_, clear)| clear)
             .filter(|clear| {
                 if keep_seat
                     && (goal.0.raw() - clear.at.0).abs() <= clear.half.0 + clear.reach
@@ -681,7 +933,7 @@ impl World {
         here: (Fixed, Fixed),
         landing: (Fixed, Fixed),
         pauses: &mut Vec<(EntityId, EntityId)>,
-        blockers: &mut Vec<crate::ground::Clear>,
+        blockers: &mut Vec<(EntityId, crate::ground::Clear)>,
     ) -> Option<StepDecision> {
         let entity = self.find(id)?;
         // **Only a unit is stopped by anything.** An arrow is an entity that moves through the same pass, and it flies over
@@ -784,15 +1036,17 @@ impl World {
                         0 => self.scale / 2,
                         own_other => own_other,
                     };
-                    if !blockers
-                        .iter()
-                        .any(|clear| clear.at == (other.position.0.raw(), other.position.1.raw()))
-                    {
-                        blockers.push(crate::ground::Clear {
-                            at: (other.position.0.raw(), other.position.1.raw()),
-                            half: (half, half),
-                            reach: own,
-                        });
+                    if !blockers.iter().any(|(_, clear)| {
+                        clear.at == (other.position.0.raw(), other.position.1.raw())
+                    }) {
+                        blockers.push((
+                            other.id,
+                            crate::ground::Clear {
+                                at: (other.position.0.raw(), other.position.1.raw()),
+                                half: (half, half),
+                                reach: own,
+                            },
+                        ));
                     }
                 }
             }
@@ -984,13 +1238,16 @@ impl World {
             };
             if !blockers
                 .iter()
-                .any(|clear| clear.at == (other.position.0.raw(), other.position.1.raw()))
+                .any(|(_, clear)| clear.at == (other.position.0.raw(), other.position.1.raw()))
             {
-                blockers.push(crate::ground::Clear {
-                    at: (other.position.0.raw(), other.position.1.raw()),
-                    half: (half, half),
-                    reach: own,
-                });
+                blockers.push((
+                    other.id,
+                    crate::ground::Clear {
+                        at: (other.position.0.raw(), other.position.1.raw()),
+                        half: (half, half),
+                        reach: own,
+                    },
+                ));
             }
             // 4. **The higher id is told to pause** (`cmp eax,esi / jle`, `0x8a80ff`; `setPause(0.25-1.50 s)` at
             //    `0x8a8141`). Nothing else stops the mover: the original's epilogue **never writes a position**, so the
@@ -1068,7 +1325,7 @@ impl World {
                 .is_some_and(|route| !route.points.is_empty())
         {
             let goal_guarded = self.replan_goal(id).is_some_and(|goal| {
-                blockers.iter().any(|clear| {
+                blockers.iter().any(|(_, clear)| {
                     let gx = clear.half.0 + clear.reach;
                     let gy = clear.half.1 + clear.reach;
                     (goal.0.raw() - clear.at.0).abs() <= gx
@@ -1076,7 +1333,7 @@ impl World {
                 })
             });
             if !goal_guarded {
-                let penetrating = blockers.iter().any(|clear| {
+                let penetrating = blockers.iter().any(|(_, clear)| {
                     let gx = clear.half.0 + clear.reach;
                     let gy = clear.half.1 + clear.reach;
                     (landing.0.raw() - clear.at.0).abs() < gx
@@ -1185,7 +1442,7 @@ impl World {
         &self,
         crowded: &[EntityId],
         own: i64,
-        blockers: &mut Vec<crate::ground::Clear>,
+        blockers: &mut Vec<(EntityId, crate::ground::Clear)>,
     ) {
         for other in crowded {
             let Some(friend) = self.find(*other) else {
@@ -1197,13 +1454,16 @@ impl World {
             };
             if !blockers
                 .iter()
-                .any(|clear| clear.at == (friend.position.0.raw(), friend.position.1.raw()))
+                .any(|(_, clear)| clear.at == (friend.position.0.raw(), friend.position.1.raw()))
             {
-                blockers.push(crate::ground::Clear {
-                    at: (friend.position.0.raw(), friend.position.1.raw()),
-                    half: (half, half),
-                    reach: own,
-                });
+                blockers.push((
+                    *other,
+                    crate::ground::Clear {
+                        at: (friend.position.0.raw(), friend.position.1.raw()),
+                        half: (half, half),
+                        reach: own,
+                    },
+                ));
             }
         }
     }

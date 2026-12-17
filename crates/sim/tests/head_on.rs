@@ -242,6 +242,459 @@ fn two_men_meeting_head_on_pass_each_other() {
     );
 }
 
+/// **The older man keeps his lane; the younger sidesteps round him** (owner-directed
+/// 2026-12-17, TC-lane loop). Both encounter directions (eastbound-older and
+/// westbound-older): the lower id's lateral deviation during the encounter stays within
+/// a step or two of his straight line, the higher id deviates at least a body width, the
+/// plans spent from engagement are bounded, and both men arrive never inside each
+/// other's reach. Processing order is **not** permuted by swapping directions: entities
+/// are inserted sorted by id (`seed.rs`) and `decide` walks that list, so production is
+/// always older-first - what reverses here is only who walks east.
+#[test]
+fn the_older_man_keeps_his_lane_and_the_younger_sidesteps() {
+    for eastbound_older in [true, false] {
+        let Some(mut world) = fresh() else {
+            return;
+        };
+        let Some((x, y)) = open_row(&world, 8) else {
+            return;
+        };
+        let older = next_id(&world);
+        let younger = EntityId(older.0 + 1);
+        // West man and east man; who is older swaps with `eastbound_older`.
+        let (west_man, east_man) = if eastbound_older {
+            (older, younger)
+        } else {
+            (younger, older)
+        };
+        spawn_villager(&mut world, west_man, x, y);
+        spawn_villager(&mut world, east_man, x + 6, y);
+        world.step().expect("the spawns land");
+
+        let (older_goal, younger_goal) = if eastbound_older {
+            ((x + 6, y), (x, y))
+        } else {
+            ((x, y), (x + 6, y))
+        };
+        // Older ordered first, younger a tick later, so neither is the other's mate.
+        world.submit(Command::Move {
+            target: None,
+            unit: older,
+            to: older_goal,
+        });
+        world.step().expect("a tick between the orders");
+        world.submit(Command::Move {
+            target: None,
+            unit: younger,
+            to: younger_goal,
+        });
+
+        let reach = world.reach_between(older, younger).raw();
+        let step = world.scale() / 2 / i64::from(world.tick_rate_hz());
+        // Deviation is from the straight line spawn -> goal centre (spawns sit on tile
+        // corners, goals are tile centres, so the straight line itself drifts half a tile).
+        let scale = world.scale();
+        let starts = (
+            world.position(older).expect("older stands"),
+            world.position(younger).expect("younger stands"),
+        );
+        let goal_point = |goal: (u16, u16)| {
+            (
+                i64::from(goal.0) * scale + scale / 2,
+                i64::from(goal.1) * scale + scale / 2,
+            )
+        };
+        let lines = (
+            ((starts.0.0.raw(), starts.0.1.raw()), goal_point(older_goal)),
+            (
+                (starts.1.0.raw(), starts.1.1.raw()),
+                goal_point(younger_goal),
+            ),
+        );
+        let deviation = |line: ((i64, i64), (i64, i64)), at: (i64, i64)| -> i64 {
+            let ((x0, y0), (x1, y1)) = line;
+            if x1 == x0 {
+                return (at.1 - y0).abs();
+            }
+            let t_num = i128::from(at.0.saturating_sub(x0));
+            let on_line = i128::from(y0) + i128::from(y1 - y0) * t_num / i128::from(x1 - x0);
+            (i128::from(at.1) - on_line).unsigned_abs() as i64
+        };
+        let mut closest = i64::MAX;
+        let mut plans_at_engagement: Option<u64> = None;
+        let mut older_dev = 0i64;
+        let mut younger_dev = 0i64;
+        let mut arrived = false;
+        for _ in 0..2_000 {
+            world.step().expect("step");
+            let (po, py) = (
+                world.position(older).expect("older alive"),
+                world.position(younger).expect("younger alive"),
+            );
+            closest = closest.min(apart(&world, older, younger));
+            let boxdist = (po.0.raw() - py.0.raw())
+                .abs()
+                .max((po.1.raw() - py.1.raw()).abs());
+            if plans_at_engagement.is_none() && boxdist <= reach + 2 * step {
+                plans_at_engagement = Some(world.routes_planned());
+            }
+            // Deviation is judged inside the encounter: within a tile of contact,
+            // where a sidestep must happen. Outside it a route bend is just a route.
+            if boxdist <= reach + world.scale() {
+                older_dev = older_dev.max(deviation(lines.0, (po.0.raw(), po.1.raw())));
+                younger_dev = younger_dev.max(deviation(lines.1, (py.0.raw(), py.1.raw())));
+            }
+            let near = |id: EntityId, goal: (u16, u16)| {
+                let (tx, ty) = tile_of(&world, id);
+                (tx - i64::from(goal.0)).abs() <= 1 && (ty - i64::from(goal.1)).abs() <= 1
+            };
+            if near(older, older_goal) && near(younger, younger_goal) {
+                arrived = true;
+                break;
+            }
+        }
+        let plans = plans_at_engagement.map_or(u64::MAX, |at| world.routes_planned() - at);
+        let dir = if eastbound_older {
+            "eastbound-older"
+        } else {
+            "westbound-older"
+        };
+        assert!(
+            arrived,
+            "{dir}: the pair never arrived in 2,000 ticks (older at {:?}, younger at {:?})",
+            tile_of(&world, older),
+            tile_of(&world, younger)
+        );
+        assert!(
+            closest >= reach * reach,
+            "{dir}: MEASURED the pair passed through each other: closest {} raw against the {reach} raw reach",
+            closest.max(0).isqrt()
+        );
+        // Bound set from the green measurement with margin: 1 route planned from
+        // engagement in both encounter directions (the younger's one sidestep re-plan),
+        // bound 4 leaves room for a graze-refusal re-plan or three. Pre-fix spent 5.
+        assert!(
+            plans <= 4,
+            "{dir}: MEASURED {plans} routes planned from engagement to arrival (bound 4, \
+             measured 1): both men are re-planning round each other again"
+        );
+        assert!(
+            older_dev <= 2 * step,
+            "{dir}: MEASURED the older man's lateral deviation in the encounter was {older_dev} raw \
+             (bound {} = two steps): he sidestepped instead of keeping his lane",
+            2 * step
+        );
+        assert!(
+            younger_dev >= reach * 3 / 4,
+            "{dir}: MEASURED the younger man's lateral deviation in the encounter was {younger_dev} raw \
+             (body width {reach}): he did not sidestep at least a body width round the older"
+        );
+    }
+}
+
+/// **A TC-lane trio passes with bounded plans and flips** (owner-directed 2026-12-17): a
+/// loaded carrier walking his load home west along the lane south of the town centre
+/// meets an empty man who has just left the TC wall heading east to a bush, with a third
+/// man behind him heading the same way.
+///
+/// **Measured claim, stated plainly: this fixture does not reproduce the live
+/// non-termination.** On this scene pre-fix resolves in 400 ticks (banked, both
+/// eastbound men arrive, flips [4,0,4], 16 plans); post-fix resolves in 780 ticks
+/// (flips [2,0,0], 4 plans) - slower, because the older stands at contact while the
+/// younger sidesteps serially. That trade is the accepted cost of correct give-way
+/// semantics: the older never re-plans round the younger, so his lane is his own and
+/// the dance cannot sustain itself. The mechanism proof is the pair fixture above
+/// (older deviation ~90 raw against the younger's ~7,300-8,900); this fixture pins the
+/// owner's topology - carrier banked, both men at the bush, flips and plans bounded -
+/// as a regression, not as a reproduction of the forever-loop. Six owner-topology
+/// variants probed in round 2 (leaver at the carrier's wall point, carrier timed N
+/// tiles out, lane sealed south, spacing and tightness varied) all resolved pre-fix
+/// in 359-411 ticks, flips ≤4, plans ≤38: no public-seam scene found reproduced the
+/// live loop, which needs the full game crowd around the TC.
+const TC_LANE_TRIO: &str = r#"
+schema = 1
+[map]
+width = 40
+height = 24
+terrain = [
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+  "GGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG",
+]
+[[map.resource]]
+kind = "food"
+amount = 1
+tiles = [[20, 14]]
+[[map.resource]]
+kind = "food"
+amount = 1000
+tiles = [[28, 14]]
+[[map.town_center]]
+player = 1
+x = 10
+y = 10
+[[map.town_center]]
+player = 2
+x = 36
+y = 2
+"#;
+
+/// The trio map with its woodline: forest terrain on row 15, immediately south of the
+/// lane (row 14, between the town centre footprint above and the trees below) - the
+/// owner's lane. On open ground south the same trio passes in a handful of plans either
+/// way (measured: 5 pre-fix); the constrained lane is where both men must bend to the
+/// same side (measured pre-fix: 16 plans, flips 4/0/4, resolving in 400 ticks - see the
+/// fixture's doc for why resolving, not looping, is the honest claim here).
+fn tc_lane_trio_map() -> String {
+    let forest_line = format!(
+        "  \"{}F{}{}\",",
+        "G".repeat(6),
+        "F".repeat(27),
+        "G".repeat(6)
+    );
+    let mut seen = 0usize;
+    let mut out: Vec<String> = Vec::new();
+    for line in TC_LANE_TRIO.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('"') && trimmed.ends_with("\",") && trimmed.contains('G') {
+            if seen == 15 {
+                out.push(forest_line.clone());
+                seen += 1;
+                continue;
+            }
+            seen += 1;
+        }
+        out.push(line.to_string());
+    }
+    let mut text = out.join("\n");
+    text.push('\n');
+    let tiles: Vec<String> = (6..34).map(|x| format!("[{x}, 15]")).collect();
+    let wood = format!(
+        "[[map.resource]]\nkind = \"wood\"\namount = 100\nhp = 20\ntiles = [{}]\n",
+        tiles.join(", ")
+    );
+    text.replacen(
+        "[[map.town_center]]",
+        &format!("{wood}[[map.town_center]]"),
+        1,
+    )
+}
+
+fn tc_lane_trio_world() -> Option<World> {
+    if !head_on_repo("config/gamedata/units.toml").exists() {
+        return None;
+    }
+    let resources = common::present(
+        &head_on_repo("config/resources.toml"),
+        ruage_data::load_resources_file,
+    );
+    let settings = common::present(&head_on_repo("config/sim.toml"), ruage_data::load_sim_file);
+    let map = common::must(
+        "load_map_str",
+        ruage_data::load_map_str(&tc_lane_trio_map(), "tc_lane_trio.toml", &resources),
+    );
+    let economy = common::present(
+        &head_on_repo("config/economy.toml"),
+        ruage_data::load_economy_file,
+    );
+    let units = common::must(
+        "load_units_file",
+        ruage_data::load_units_file(&head_on_repo("config/gamedata/units.toml")),
+    );
+    let mut world = common::must("World::new", World::new(&settings, 7));
+    common::must("seed_from", world.seed_from(&map, &economy, &units));
+    common::must("load_resources", world.load_resources(&resources));
+    Some(world)
+}
+
+#[test]
+fn a_tc_lane_trio_passes_with_bounded_flips_and_plans() {
+    use ruage_sim::Task;
+
+    let Some(mut world) = tc_lane_trio_world() else {
+        return;
+    };
+    let scale = world.scale();
+    let centre = |tx: i64, ty: i64| (tx * scale + scale / 2, ty * scale + scale / 2);
+    let spawn_at = |world: &mut World, id: EntityId, at: (i64, i64)| {
+        let unit = world.start_villager_unit().expect("a villager role");
+        world
+            .submit_checked(Command::Spawn {
+                id,
+                player: 1,
+                kind: EntityKind::Unit,
+                unit: Some(unit),
+                position: (Fixed::from_raw(at.0), Fixed::from_raw(at.1)),
+                speed: Fixed::parse("0.8", scale).expect("a villager's speed"),
+                hp: 25,
+                amount: 0,
+            })
+            .expect("a villager can be placed");
+        world.step().expect("the spawn lands");
+    };
+    let bush_at = |world: &World, tile: (u16, u16)| {
+        world
+            .entities()
+            .iter()
+            .find(|entity| world.resource_tiles(entity.id).first() == Some(&(tile.0, tile.1)))
+            .map(|entity| entity.id)
+            .expect("the bush stands")
+    };
+
+    // Ids, oldest first: the third man behind, then the leaver, then the carrier
+    // youngest - so in every head-on pair the carrier is the one who must sidestep,
+    // and the third queues behind the leaver instead of re-planning round him.
+    let third = EntityId(9_500);
+    let leaver = EntityId(9_501);
+    let carrier = EntityId(9_502);
+
+    // The carrier loads from the one-food bush and turns for home: the owner's picture.
+    spawn_at(&mut world, carrier, centre(18, 14));
+    let small_bush = bush_at(&world, (20, 14));
+    common::must(
+        "a gather order",
+        world.submit_checked(Command::Gather {
+            villager: carrier,
+            node: small_bush,
+        }),
+    );
+    let mut loaded = false;
+    for _ in 0..1_500 {
+        world.step().expect("a tick");
+        let entity = world.entity(carrier).expect("the carrier lives");
+        if entity.carry.raw() > 0 && matches!(entity.task, Task::Return { .. }) {
+            loaded = true;
+            break;
+        }
+    }
+    assert!(
+        loaded,
+        "PRECONDITION: the carrier never loaded and turned for home (task {:?}, carry {})",
+        world.entity(carrier).map(|entity| entity.task),
+        world.carry(carrier).raw()
+    );
+
+    // The empty men leave the TC wall eastbound along the same lane, a tick apart:
+    // the leaver at the wall corner, the third half a tile behind him at contact.
+    spawn_at(&mut world, leaver, centre(13, 14));
+    spawn_at(&mut world, third, (13 * scale, 14 * scale + scale / 2));
+    let big_bush = bush_at(&world, (28, 14));
+    let food = world.slot_of("food").expect("a food slot");
+    let opening = world.stock(1, food);
+    let plans_at_start = world.routes_planned();
+    let lanes = [
+        world.position(carrier).expect("carrier").1.raw(),
+        world.position(leaver).expect("leaver").1.raw(),
+        world.position(third).expect("third").1.raw(),
+    ];
+    world.submit(Command::Gather {
+        villager: leaver,
+        node: big_bush,
+    });
+    world.step().expect("a tick between the orders");
+    world.submit(Command::Gather {
+        villager: third,
+        node: big_bush,
+    });
+
+    let reach = world.reach_between(leaver, carrier).raw();
+    let trio = [carrier, leaver, third];
+    let mut signs = [0i64; 3];
+    let mut flips = [0i64; 3];
+    let mut banked = false;
+    let mut leaver_there = false;
+    let mut third_there = false;
+    let mut ticks = 0u32;
+    for _ in 0..6_000 {
+        world.step().expect("a tick");
+        ticks += 1;
+        if world.stock(1, food) > opening {
+            banked = true;
+        }
+        let near_bush = |id: EntityId, slack: i64| {
+            let (tx, ty) = tile_of(&world, id);
+            (tx - 28).abs() <= slack && (ty - 14).abs() <= slack
+        };
+        leaver_there = leaver_there || near_bush(leaver, 1);
+        third_there = third_there || near_bush(third, 2);
+        let spots: Vec<(i64, i64)> = trio
+            .iter()
+            .map(|id| {
+                let p = world.position(*id).expect("alive");
+                (p.0.raw(), p.1.raw())
+            })
+            .collect();
+        for (i, spot) in spots.iter().enumerate() {
+            let close_to_another = trio.iter().zip(&spots).enumerate().any(|(j, (_, other))| {
+                j != i
+                    && (spot.0 - other.0).abs() <= reach + 3 * scale
+                    && (spot.1 - other.1).abs() <= reach + 3 * scale
+            });
+            if close_to_another {
+                let s = (spot.1 - lanes[i]).signum();
+                if s != 0 {
+                    if signs[i] != 0 && s != signs[i] {
+                        flips[i] += 1;
+                    }
+                    signs[i] = s;
+                }
+            }
+        }
+        if banked && leaver_there && third_there {
+            break;
+        }
+    }
+    let plans = world.routes_planned() - plans_at_start;
+    assert!(
+        banked,
+        "MEASURED the carrier never banked his load in {ticks} ticks: at {:?} carrying {} - \
+         the TC-lane trio regressed (carrier never got past)",
+        tile_of(&world, carrier),
+        world.carry(carrier).raw()
+    );
+    assert!(
+        leaver_there && third_there,
+        "MEASURED the eastbound men never reached the bush in {ticks} ticks: \
+         leaver at {:?}, third at {:?}",
+        tile_of(&world, leaver),
+        tile_of(&world, third)
+    );
+    // Bounds set from the green measurement with margin: flips measured [2, 0, 0]
+    // (bound 3 per man), plans measured 4 (bound 8). Pre-fix on this scene: flips
+    // [4, 0, 4], plans 16 - both men sidestepping to one side together, then the other.
+    assert!(
+        flips.iter().all(|f| *f <= 3),
+        "MEASURED lateral flips {flips:?} (carrier, leaver, third), bound 3 per man: \
+         the trio is sidestepping to one side together, then the other"
+    );
+    assert!(
+        plans <= 8,
+        "MEASURED {plans} routes planned during the trio scene (bound 8, measured 4): \
+         the TC-lane encounter is re-planning instead of passing"
+    );
+}
+
 /// **The loser stands for the DE pause, and no longer (U33 RULED 2026-12-01).** DE fixed:
 /// ally 0.1 s, other 0.5 s. Both knights are player 1 here, so the stand is 0.1 s = 2 ticks at 20 Hz.
 #[test]
