@@ -45,8 +45,9 @@ settled+inside still tills (arm order traced); unitless-farmer fail-closed; long
 no scans, no busy path); collateral diff audit (only intended hunks).
 OCR disposition: workspace `ocr_review` timed out at 600s in review round 1 (known cause:
 OCR `git grep --untracked` traversing the 8.9 GB untracked `AoE2DE/` tree); round 2 ran
-health + preview only. Commit-scope OCR over this landing commit follows the push and is
-reported to the owner with its findings, whatever they are.
+health + preview only. Commit-scope OCR over this landing commit (`e451bde`) completed
+clean after the push: 5 code files reviewed, **0 findings**, 0 tool failures (8m57s) —
+recorded here at landing amend so the file, not only the chat, carries the result.
 Skipped, with reason: reviewer's optional pin tightening (assert tick-1500 position equals
 recorded stance and `progress == 0`) — instrumented proof exists in the review round and the
 pin already discriminates by mutation; adding assertions that restate instrumented facts was
