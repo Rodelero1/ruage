@@ -893,3 +893,197 @@ fn a_mid_lane_rester_is_answered_by_pause_and_replan() {
         "no re-plan was issued in 600 ticks against a mid-lane rester"
     );
 }
+
+/// **An older walker replans round a younger TAKING gatherer in his lane**
+/// (post-landing OCR on the younger-gives-way slice, 2026-12-17). The gate's
+/// `will_give_way` had no settled-at-work exclusion for the *blocker*: a taking
+/// gatherer (`progress > 0`) keeps his route tail (the zero-delta stand in
+/// `move_bodies` never spends it), so `next_waypoint` answers the stale tail
+/// point and the heading/queue arms can read true while his pause is re-armed
+/// by the older mover's press scan - the older stands at contact instead of
+/// replanning round a man who will never move, contrary to the gate's own doc
+/// ("blocker who cannot give way -> mover replans as today").
+///
+/// Seam choice: this file's pair-scene shape (pre-drawn straight route, contact
+/// forced by geometry, `routes_planned` counted from engagement) because the
+/// trap needs the walker's route to predate the gatherer's stance - a route
+/// planned after he settles bends round him at plan time and no contact ever
+/// happens (measured). The bush sits north of the lane; the younger gatherer
+/// approaches its south face from the south and settles taking *in* the lane
+/// (`(410000, 284400)` against the walker's `y = 290000`, inside the 8000-raw
+/// reach), with one stale tail step north toward the bush point. The older
+/// walker is ordered first and is already en route when the gatherer settles
+/// (taking at tick 107 of the loop below, first contact at 113 - inside the
+/// gate's 11-tick move window, which is what let the stale tail read as
+/// \"progressing\" pre-fix).
+fn taking_gatherer_lane_world() -> Option<World> {
+    if !head_on_repo("config/gamedata/units.toml").exists() {
+        return None;
+    }
+    let rows: Vec<String> = (0..24)
+        .map(|_| format!("  \"{}\",", "G".repeat(40)))
+        .collect();
+    let map_text = format!(
+        "schema = 1\n[map]\nwidth = 40\nheight = 24\nterrain = [\n{}\n]\n[[map.resource]]\nkind = \"food\"\namount = 1000\ntiles = [[20, 13]]\n[[map.town_center]]\nplayer = 1\nx = 1\ny = 1\n[[map.town_center]]\nplayer = 2\nx = 37\ny = 21\n",
+        rows.join("\n")
+    );
+    let resources = common::present(
+        &head_on_repo("config/resources.toml"),
+        ruage_data::load_resources_file,
+    );
+    let settings = common::present(&head_on_repo("config/sim.toml"), ruage_data::load_sim_file);
+    let map = common::must(
+        "load_map_str",
+        ruage_data::load_map_str(&map_text, "taking_gatherer_lane.toml", &resources),
+    );
+    let economy = common::present(
+        &head_on_repo("config/economy.toml"),
+        ruage_data::load_economy_file,
+    );
+    let units = common::must(
+        "load_units_file",
+        ruage_data::load_units_file(&head_on_repo("config/gamedata/units.toml")),
+    );
+    let mut world = common::must("World::new", World::new(&settings, 7));
+    common::must("seed_from", world.seed_from(&map, &economy, &units));
+    common::must("load_resources", world.load_resources(&resources));
+    Some(world)
+}
+
+#[test]
+fn an_older_walker_replans_round_a_taking_gatherer_in_his_lane() {
+    use ruage_sim::Task;
+
+    let Some(mut world) = taking_gatherer_lane_world() else {
+        return;
+    };
+    let scale = world.scale();
+    let centre = |tx: i64, ty: i64| (tx * scale + scale / 2, ty * scale + scale / 2);
+    let spawn_at = |world: &mut World, id: EntityId, at: (i64, i64)| {
+        let unit = world.start_villager_unit().expect("a villager role");
+        world
+            .submit_checked(Command::Spawn {
+                id,
+                player: 1,
+                kind: EntityKind::Unit,
+                unit: Some(unit),
+                position: (Fixed::from_raw(at.0), Fixed::from_raw(at.1)),
+                speed: Fixed::parse("0.8", scale).expect("a villager's speed"),
+                hp: 25,
+                amount: 0,
+            })
+            .expect("a villager can be placed");
+        world.step().expect("the spawn lands");
+    };
+
+    let older = EntityId(9_500);
+    let younger = EntityId(9_501);
+    spawn_at(&mut world, older, centre(15, 14));
+    spawn_at(&mut world, younger, centre(20, 18));
+    let bush = world
+        .entities()
+        .iter()
+        .find(|entity| world.resource_tiles(entity.id).first() == Some(&(20, 13)))
+        .map(|entity| entity.id)
+        .expect("the bush stands north of the lane");
+
+    // The walker's route is drawn first, straight along the lane, before the
+    // gatherer is anywhere near his stance.
+    world.submit(Command::Move {
+        target: None,
+        unit: older,
+        to: (26, 14),
+    });
+    world.step().expect("the walker's route lands");
+    world
+        .submit_checked(Command::Gather {
+            villager: younger,
+            node: bush,
+        })
+        .expect("a gather order");
+
+    let reach = world.reach_between(older, younger).raw();
+    let lane_y = world.position(older).expect("older stands").1.raw();
+    // The encounter window: the contact tick plus the drawn ally pause
+    // (100 ms = 2 ticks at 20 Hz). A blocker who cannot give way is answered
+    // with a re-plan on the refusal tick itself, as today - not after the
+    // older man has stood the pause out at contact.
+    let mut contact: Option<u32> = None;
+    let mut plans_before_contact = 0u64;
+    let mut older_at_contact = (Fixed::ZERO, Fixed::ZERO);
+    let mut younger_at_contact = (Fixed::ZERO, Fixed::ZERO);
+    let mut window_delta: Option<u64> = None;
+    let mut older_at_window_end = (Fixed::ZERO, Fixed::ZERO);
+    let mut younger_at_window_end = (Fixed::ZERO, Fixed::ZERO);
+    let mut max_deviation = 0i64;
+    let mut arrived = false;
+    for t in 0..600u32 {
+        let plans_pre_step = world.routes_planned();
+        world.step().expect("a tick");
+        let po = world.position(older).expect("older alive");
+        let py = world.position(younger).expect("younger alive");
+        let taking = world.entity(younger).is_some_and(
+            |entity| matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0),
+        );
+        let boxdist = (po.0.raw() - py.0.raw())
+            .abs()
+            .max((po.1.raw() - py.1.raw()).abs());
+        if contact.is_none() && taking && boxdist <= reach {
+            contact = Some(t);
+            plans_before_contact = plans_pre_step;
+            older_at_contact = po;
+            younger_at_contact = py;
+        }
+        if let Some(ct) = contact {
+            max_deviation = max_deviation.max((po.1.raw() - lane_y).abs());
+            if t == ct + 2 {
+                window_delta = Some(world.routes_planned() - plans_before_contact);
+                older_at_window_end = po;
+                younger_at_window_end = py;
+            }
+            let (tx, ty) = tile_of(&world, older);
+            if (tx - 26).abs() <= 1 && (ty - 14).abs() <= 1 {
+                arrived = true;
+                break;
+            }
+        }
+    }
+    let ct = contact.expect(
+        "PRECONDITION: the older walker never reached box contact with a taking \
+         gatherer in 600 ticks - the fixture never engaged",
+    );
+    let delta = window_delta.unwrap_or(0);
+    assert!(
+        delta >= 1,
+        "MEASURED the older walker planned {delta} routes in the encounter window \
+         (contact tick {ct} .. +2, ally pause) while standing at contact \
+         {:?} against the taking gatherer at {:?}: he stood out the pause \
+         instead of replanning round a blocker who cannot give way",
+        (older_at_contact.0.raw(), older_at_contact.1.raw()),
+        (younger_at_contact.0.raw(), younger_at_contact.1.raw())
+    );
+    assert!(
+        older_at_window_end != older_at_contact,
+        "MEASURED the older walker was still standing on the contact point {:?} \
+         at the end of the encounter window: the detour route was not executed",
+        (older_at_contact.0.raw(), older_at_contact.1.raw())
+    );
+    assert_eq!(
+        (younger_at_window_end.0.raw(), younger_at_window_end.1.raw()),
+        (younger_at_contact.0.raw(), younger_at_contact.1.raw()),
+        "the taking gatherer moved during the encounter window: the fixture's \
+         stationary blocker was not stationary"
+    );
+    assert!(
+        arrived,
+        "MEASURED the older walker never arrived east of the bush in 600 ticks \
+         (at {:?}): no detour round the taking gatherer was executed",
+        tile_of(&world, older)
+    );
+    assert!(
+        max_deviation >= 1_600,
+        "MEASURED the older walker's largest southward deviation in the encounter \
+         was {max_deviation} raw against the 290000-raw lane: he arrived without \
+         ever bending round the gatherer"
+    );
+}

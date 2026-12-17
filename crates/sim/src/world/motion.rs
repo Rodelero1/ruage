@@ -579,6 +579,20 @@ impl World {
         }
         // Hammer A seat exception (see above): a target-less walk aimed at a goal a
         // blocker stands inside replans round him whatever their ages.
+        self.goal_inside_blocker_box(id, blockers)
+    }
+
+    /// **Whether this target-less walk's goal sits inside a blocker's grown
+    /// box** (Hammer A): the one predicate both the gate above and
+    /// `replan_around_bodies`' `keep_seat` scope share. The two must stay
+    /// identical or the Hammer A jam returns - the gate must release exactly
+    /// the walks whose seat the re-plan keeps in the avoid list - so there is
+    /// one definition, here, and both call it.
+    fn goal_inside_blocker_box(
+        &self,
+        id: EntityId,
+        blockers: &[(EntityId, crate::ground::Clear)],
+    ) -> bool {
         let target_less = matches!(
             self.find(id).map(|entity| entity.task),
             Some(Task::Move { target: None, .. })
@@ -645,6 +659,27 @@ impl World {
         if entity.kind != EntityKind::Unit {
             return false;
         }
+        // **A blocker settled at his work never gives way**, the mirror of the
+        // mover-side exemption in `younger_must_go_round`: a gatherer with
+        // progress on the task (taking), or a gatherer/builder whose route is
+        // spent (standing at his node/site). The taking arm is load-bearing
+        // because of the stale-tail trap: the zero-delta stand in `move_bodies`
+        // keeps the taking man's route points, so `next_waypoint` answers his
+        // route's first (leftover head) waypoint, his stamp stays fresh against a
+        // mover who stopped at contact, and `progressing` below holds on the pause the mover's
+        // own press scan keeps re-arming - the heading/queue/stamp arms then
+        // read true for a man who will never move
+        // (`head_on::an_older_walker_replans_round_a_taking_gatherer_in_his_lane`).
+        // The spent-route arm covers the gatherer/builder decide hands nothing.
+        if matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0)
+            || (matches!(entity.task, Task::Gather { .. } | Task::Build { .. })
+                && self
+                    .paths
+                    .get(&blocker)
+                    .is_none_or(|route| route.points.is_empty()))
+        {
+            return false;
+        }
         let Some(mover_entity) = self.find(mover) else {
             return false;
         };
@@ -655,8 +690,10 @@ impl World {
         // positive here - a blocker wrongly read as progressing - delays the mover's
         // re-plan by at most that window, never freezes him.
         let rate = i64::from(self.tick_rate_hz.max(1));
-        let window =
-            u64::try_from((crate::PAUSE_OTHER_MS * rate / 1_000).max(1)).unwrap_or(u64::MAX) + 1;
+        // `.max(1)` makes the inner value a positive `i64`, so the `u64`
+        // conversion cannot fail; `unwrap_or(1)` is unreachable-but-safe (the
+        // old `u64::MAX` fallback would have overflowed in the `+ 1`).
+        let window = u64::try_from((crate::PAUSE_OTHER_MS * rate / 1_000).max(1)).unwrap_or(1) + 1;
         let progressing = entity.pause_remaining > 0
             || (self.tick.saturating_sub(window) <= entity.last_moved
                 && entity.last_moved != entity.born);
@@ -772,18 +809,7 @@ impl World {
         // and every inward leg is refused, freezing the man inside contact for the match. Scoped to target-less
         // walks whose seat is the route goal itself - unit-target walks, gathers and the rester chain never meet
         // it, so their held behaviour is byte-for-byte what it was.
-        let keep_seat = matches!(
-            self.find(id).map(|entity| entity.task),
-            Some(Task::Move { target: None, .. })
-        ) && {
-            let seat = self.replan_goal(id);
-            seat.is_some_and(|goal| {
-                blockers.iter().any(|(_, clear)| {
-                    (goal.0.raw() - clear.at.0).abs() <= clear.half.0 + clear.reach
-                        && (goal.1.raw() - clear.at.1).abs() <= clear.half.1 + clear.reach
-                })
-            })
-        };
+        let keep_seat = self.goal_inside_blocker_box(id, blockers);
         // **A body already stood inside is not walked around** - only out of. The step that recorded it was taken
         // (the epilogue never writes a position), so the mover is *inside* the grown box: the solver's start-inside
         // exit would step him to the nearest corner, which for a symmetric pass-through is the one he came from -
@@ -1036,9 +1062,7 @@ impl World {
                         0 => self.scale / 2,
                         own_other => own_other,
                     };
-                    if !blockers.iter().any(|(_, clear)| {
-                        clear.at == (other.position.0.raw(), other.position.1.raw())
-                    }) {
+                    if !blockers.iter().any(|(existing, _)| *existing == other.id) {
                         blockers.push((
                             other.id,
                             crate::ground::Clear {
@@ -1236,10 +1260,7 @@ impl World {
                 0 => self.scale / 2,
                 own_other => own_other,
             };
-            if !blockers
-                .iter()
-                .any(|(_, clear)| clear.at == (other.position.0.raw(), other.position.1.raw()))
-            {
+            if !blockers.iter().any(|(existing, _)| *existing == other.id) {
                 blockers.push((
                     other.id,
                     crate::ground::Clear {
@@ -1452,10 +1473,9 @@ impl World {
                 0 => self.scale / 2,
                 own_other => own_other,
             };
-            if !blockers
-                .iter()
-                .any(|(_, clear)| clear.at == (friend.position.0.raw(), friend.position.1.raw()))
-            {
+            // Dedupe on the id, not the point: two bodies can share one raw
+            // point, and a point-dropped id never reaches the age test.
+            if !blockers.iter().any(|(existing, _)| *existing == *other) {
                 blockers.push((
                     *other,
                     crate::ground::Clear {
@@ -1627,6 +1647,49 @@ y = 12
                 .get(&id)
                 .is_some_and(|route| route.points.first() == Some(&here)),
             "MEASURED the underfoot waypoint was never spent: zero delta bypassed walk_the_step, path stuck at 1"
+        );
+    }
+
+    /// **Two bodies on the exact same raw point both reach the replan's age
+    /// test** (post-landing OCR on the younger-gives-way slice, 2026-12-17).
+    /// `record_crowd` deduped on `clear.at` alone, so the second body stacked
+    /// on the first man's point (a state this engine reaches on purpose) was
+    /// dropped and his id never reached `younger_must_go_round`, which reads
+    /// ages off `blocker.0` - the mover could misread himself as the older of
+    /// the pair. Ids are unique, so the dedupe key is the id.
+    #[test]
+    fn record_crowd_keeps_both_bodies_on_the_same_raw_point() {
+        let Some(mut world) = world_of() else { return };
+        let a = EntityId(9_902);
+        let b = EntityId(9_903);
+        spawn_villager(&mut world, a, 5, 5);
+        spawn_villager(&mut world, b, 5, 5);
+        world.step().expect("the spawns land");
+        // Stack b on a's exact raw point (the settle pass nudges a spawned
+        // overlap apart; a pressed crowd reaches this point on its own).
+        let at = world.position(a).expect("a stands");
+        let index_b = index_of(&world, b);
+        world.entities[index_b].position = at;
+        let (pa, pb) = (
+            world.position(a).expect("a stands"),
+            world.position(b).expect("b stands"),
+        );
+        assert_eq!(
+            (pa.0.raw(), pa.1.raw()),
+            (pb.0.raw(), pb.1.raw()),
+            "PRECONDITION: the two bodies are not on the same raw point: {:?} vs {:?}",
+            (pa.0.raw(), pa.1.raw()),
+            (pb.0.raw(), pb.1.raw())
+        );
+        let mut blockers: Vec<(EntityId, crate::ground::Clear)> = Vec::new();
+        world.record_crowd(&[a, b], world.scale() / 5, &mut blockers);
+        let ids: Vec<EntityId> = blockers.iter().map(|(id, _)| *id).collect();
+        assert_eq!(
+            ids,
+            vec![a, b],
+            "MEASURED record_crowd kept {ids:?} for two bodies on the same raw \
+             point: the dropped id never reaches the age test in \
+             younger_must_go_round"
         );
     }
 }
