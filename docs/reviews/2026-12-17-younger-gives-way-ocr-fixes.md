@@ -76,7 +76,6 @@ Two further lows, both verified and fixed at landing: (1) the extraction had spl
 attaches the gate contract to the gate again; (2) `settled_at_work` re-scanned `find(id)`
 though `will_give_way` already held the blocker entity — the helper now takes `&Entity`
 (one `find` per side, none duplicated). Behaviour-identical by construction; full suite
-held at 710 passed / 9 baseline failures / 21 ignored after the change. A fourth pass over
-this commit follows; per the stop rule stated in the second-pass section, any further
-low-only findings are recorded here as accepted follow-ups, not chased — both predicates
-now have exactly one definition each in the file.
+held at 710 passed / 9 baseline failures / 21 ignored after the change. Fourth pass over
+`7038406` completed clean: 1 file reviewed, **0 findings** — the OCR chain on this slice
+is closed (passes: 8 findings → 1 medium → 2 lows → 2 lows → 0).
