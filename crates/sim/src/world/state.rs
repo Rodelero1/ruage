@@ -341,6 +341,7 @@ impl World {
                     slot,
                     rate_per_tick,
                     carry_cap,
+                    spot,
                 } => {
                     fnv_bytes(&mut hash, &[2u8]);
                     fnv_bytes(&mut hash, &node.0.to_le_bytes());
@@ -348,11 +349,20 @@ impl World {
                     fnv_bytes(&mut hash, &[u8::try_from(slot).unwrap_or(u8::MAX)]);
                     fnv_bytes(&mut hash, &rate_per_tick.raw().to_le_bytes());
                     fnv_bytes(&mut hash, &carry_cap.to_le_bytes());
+                    // **Inert farm state hashes only when live** (this file's convention —
+                    // civ, observers, pause): a non-farm carrier's bytes are exactly the
+                    // pre-farm-spot layout, so the spot cycle moves no hash it does not mean.
+                    if spot != 0 {
+                        fnv_bytes(&mut hash, &[spot]);
+                    }
                 }
                 Task::Gather {
                     node,
                     rate_per_tick,
                     carry_cap,
+                    spot,
+                    spot_food,
+                    stance,
                     progress,
                 } => {
                     fnv_bytes(&mut hash, &[1u8]);
@@ -360,6 +370,20 @@ impl World {
                     fnv_bytes(&mut hash, &rate_per_tick.raw().to_le_bytes());
                     fnv_bytes(&mut hash, &carry_cap.to_le_bytes());
                     fnv_bytes(&mut hash, &progress.raw().to_le_bytes());
+                    // **The farm spot decides where he walks next, so it is state like
+                    // progress — hashed only when live** (this file's convention: civ,
+                    // observers, pause). A non-farm gatherer (spot 0, no at-spot food, no
+                    // stance) hashes byte-for-byte as before the spot cycle existed.
+                    if spot != 0 {
+                        fnv_bytes(&mut hash, &[spot]);
+                    }
+                    if spot_food != 0 {
+                        fnv_bytes(&mut hash, &spot_food.to_le_bytes());
+                    }
+                    if stance != (ruage_fixed::Fixed::ZERO, ruage_fixed::Fixed::ZERO) {
+                        fnv_bytes(&mut hash, &stance.0.raw().to_le_bytes());
+                        fnv_bytes(&mut hash, &stance.1.raw().to_le_bytes());
+                    }
                 }
             }
             match entity.variant {

@@ -481,6 +481,20 @@ impl World {
                 return Err(error);
             }
         };
+        // **The stance is where this route ends** (ADR 0035 invariant 4): on open ground the
+        // spot itself, beside an obstruction the planner's closest certified point. Recorded
+        // here, at the one plan every later walk to this spot is judged against.
+        let stance = if self
+            .find(node)
+            .is_some_and(|entity| self.is_farm_role(entity))
+        {
+            route.last().copied().unwrap_or_else(|| {
+                self.farm_spot_point(node, 0)
+                    .unwrap_or((Fixed::ZERO, Fixed::ZERO))
+            })
+        } else {
+            (Fixed::ZERO, Fixed::ZERO)
+        };
         self.put_route(
             villager,
             Route {
@@ -497,6 +511,9 @@ impl World {
             node,
             rate_per_tick,
             carry_cap,
+            spot: 0,
+            spot_food: 0,
+            stance,
             progress: Fixed::ZERO,
         };
         // **No place is taken, and none is pushed onto the route** (D293, owner 2026-11-19: *"Drop it and let the crowds jam"*).
@@ -539,6 +556,17 @@ impl World {
         // now, because a crowd presses onto whatever ground is between it and the node.
         let route = if self.tile_of(from) == self.tile_of(to) {
             Vec::new()
+        } else if self
+            .find(node)
+            .is_some_and(|entity| self.is_farm_role(entity))
+        {
+            // **A farm is entered at its first work spot** (ADR 0035 invariant 4): the farmer
+            // works inside the plot, so the route ends at Stop 1, not beside the building like
+            // every other workplace. The spot is walkable floor, so the plan can end on it.
+            match self.farm_spot_point(node, 0) {
+                Some(spot) => self.plan_path(Some(villager), from, spot)?,
+                None => self.plan_path(Some(villager), from, to)?,
+            }
         } else if self.find(node).map(|entity| entity.kind) == Some(EntityKind::Building) {
             match self.work_position(from, to) {
                 Some(stand) => self.plan_path(Some(villager), from, stand)?,

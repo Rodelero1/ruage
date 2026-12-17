@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 use ruage_fixed::Fixed;
 
 use crate::{
-    EntityId, EntityKind, IGNORE_BIT_GATHER, IGNORE_BIT_OTHER, Landing, MAX_PLAYERS, Rot, Route,
-    Shot, SimError, Stance, Task, World, reaches, step_towards,
+    EntityId, EntityKind, FARM_SPOT_FOOD, IGNORE_BIT_GATHER, IGNORE_BIT_OTHER, Landing,
+    MAX_PLAYERS, Rot, Route, Shot, SimError, Stance, Task, World, reaches, step_towards,
 };
 impl World {
     /// Advance exactly one tick: apply queued commands, integrate, increment the counter.
@@ -359,6 +359,71 @@ impl World {
             if let Some(entity) = self.find_mut(worker) {
                 entity.carry = Fixed::from_raw(entity.carry.raw() + granted);
             }
+            // **The spot advances on food actually granted** (ADR 0035 invariant 4): counting
+            // here, not in `decide`'s prediction, means a grant clamped by the node's last
+            // unit advances by what was taken. A load that just filled does not advance — the
+            // `Return` switch queued this tick replaces the task, and the spot he filled at
+            // is the one the trip resumes from.
+            if granted > 0
+                && let Some(node_entity) = self.find(node).cloned()
+                && self.is_farm_role(&node_entity)
+            {
+                let scale = self.scale;
+                // **Only the next spot's point, resolved once from the node in hand**: the
+                // stance starts at the diagram point and the planted route (next) overwrites
+                // it with the planner's certified end. (The other two spots are derived when
+                // their own advances come.)
+                let next_point = match self.find(worker).map(|entity| entity.task) {
+                    Some(Task::Gather { spot, .. }) => {
+                        self.farm_spot_point_of(&node_entity, (spot + 1) % 3)
+                    }
+                    _ => None,
+                };
+                let mut advanced = false;
+                if let Some(entity) = self.find_mut(worker)
+                    && let Task::Gather {
+                        spot,
+                        spot_food,
+                        stance,
+                        carry_cap,
+                        ..
+                    } = &mut entity.task
+                {
+                    let full = entity.carry.raw() >= i64::from(*carry_cap) * scale;
+                    *spot_food += u32::try_from(granted / scale).unwrap_or(u32::MAX);
+                    if *spot_food >= FARM_SPOT_FOOD && !full {
+                        *spot = (*spot + 1) % 3;
+                        *spot_food = 0;
+                        *stance = next_point.unwrap_or((Fixed::ZERO, Fixed::ZERO));
+                        advanced = true;
+                    }
+                }
+                // **The walk to the next spot is a planned route, like the walk in**
+                // (ADR 0035 invariant 4): planted here so the walk between spots follows the
+                // same waypoints every other walk does, and a spent route at the spot's
+                // closest reachable point means something in `decide` (below).
+                if advanced
+                    && let Some(here) = self.find(worker).map(|entity| entity.position)
+                    && let Some(point) = next_point
+                    && point != here
+                    && let Ok(points) = self.plan_path(Some(worker), here, point)
+                    && !points.is_empty()
+                {
+                    let stance = points.last().copied().unwrap_or(point);
+                    self.put_route(
+                        worker,
+                        Route {
+                            points,
+                            ..Route::default()
+                        },
+                    );
+                    if let Some(entity) = self.find_mut(worker)
+                        && let Task::Gather { stance: slot, .. } = &mut entity.task
+                    {
+                        *slot = stance;
+                    }
+                }
+            }
         }
     }
 
@@ -595,6 +660,7 @@ impl World {
                 slot,
                 rate_per_tick,
                 carry_cap,
+                spot,
                 ..
             } = task
             else {
@@ -609,17 +675,38 @@ impl World {
             }
             let node_left = self.find(node).map(|n| n.amount.raw()).unwrap_or(0);
             let scale = self.scale;
+            // The stance the resumed cycle works from: this return route's certified end.
+            let mut stance = (Fixed::ZERO, Fixed::ZERO);
+            let is_farm = self
+                .find(node)
+                .is_some_and(|entity| self.is_farm_role(entity));
+            if is_farm {
+                stance = self
+                    .farm_spot_point(node, spot)
+                    .unwrap_or((Fixed::ZERO, Fixed::ZERO));
+            }
             // Going back to work needs a fresh route from the drop site: without one the villager
             // walks at the node in a straight line and straight through whatever it went around.
             if node_left > 0 {
-                let ends = (
-                    self.find(id).map(|entity| entity.position),
-                    self.find(node).map(|entity| entity.position),
-                );
+                // **A returning farmer walks back to his spot** (ADR 0035 invariant 4), not to
+                // the plot's anchor corner: the cycle resumes where the full carry broke it.
+                let there = self.find(node).and_then(|entity| {
+                    if self.is_farm_role(entity) {
+                        self.farm_spot_point(node, spot)
+                    } else {
+                        Some(entity.position)
+                    }
+                });
+                let ends = (self.find(id).map(|entity| entity.position), there);
                 let route = match ends {
                     (Some(here), Some(there)) => self.plan_path(Some(id), here, there).ok(),
                     _ => None,
                 };
+                if is_farm
+                    && let Some(last) = route.as_ref().and_then(|route| route.last().copied())
+                {
+                    stance = last;
+                }
                 if let Some(route) = route {
                     self.put_route(
                         id,
@@ -645,6 +732,9 @@ impl World {
                         node,
                         rate_per_tick,
                         carry_cap,
+                        spot,
+                        spot_food: 0,
+                        stance,
                         progress: Fixed::ZERO,
                     };
                 } else {
@@ -1613,31 +1703,31 @@ impl World {
                     node,
                     rate_per_tick,
                     carry_cap,
-                    progress,
+                    spot,
+                    stance,
+                    ..
                 } => {
-                    let _ = progress;
-                    let Some((target, node_unit)) = self.find(node).map(|n| (n.position, n.unit))
-                    else {
+                    // **The node, fetched once** (finding 6): this arm asked `find(node)` four
+                    // times a tick; `decide` changes nothing, so one clone serves them all.
+                    let Some(node_entity) = self.find(node).cloned() else {
                         // The node is gone (a later increment may delete emptied nodes).
                         work.finished.push(entity.id);
                         continue;
                     };
+                    let (target, node_unit) = (node_entity.position, node_entity.unit);
                     // **A spent node is done with, wherever the man stands** (D279): the re-task used to live inside the
                     // `at_node` branch, so a worker walking *to* a node that emptied under him kept walking to it for the
                     // rest of the match. The next source of the same kind, or the order ends.
-                    if self.find(node).is_some_and(|n| {
-                        matches!(n.kind, EntityKind::Resource(_)) && n.amount.raw() <= 0
-                    }) {
+                    if matches!(node_entity.kind, EntityKind::Resource(_))
+                        && node_entity.amount.raw() <= 0
+                    {
                         match self.nearest_like(entity.position, node, entity.id) {
                             Some(next) => work.retasks.push((entity.id, next)),
                             None => work.finished.push(entity.id),
                         }
                         continue;
                     }
-                    let is_resource = matches!(
-                        self.find(node).map(|n| n.kind),
-                        Some(EntityKind::Resource(_))
-                    );
+                    let is_resource = matches!(node_entity.kind, EntityKind::Resource(_));
                     // **"At the node" is the game's box gap** (D285): the gap between the villager's box and the node's,
                     // against a range of zero - the boxes touch. This replaces four of our own rules (`touching` with its
                     // tolerance, `own_place` and its eighth of a tile, `ring_open`, `beside_adjacent`): the game has one
@@ -1662,6 +1752,39 @@ impl World {
                         .div_exact(i64::from(self.tick_rate_hz).max(1))
                         .map_or(0, |delta| delta.raw());
                     let at_node = body <= i128::from(step) * i128::from(step);
+                    // **A farmer works at his spot, not at the node's box** (ADR 0035 invariant 4).
+                    // The farm's anchor box is a corner of the plot; a man tilling at Stop 2 is a
+                    // tile and a half from it and `at_node` would never fire — which is also why
+                    // the old beside-the-farm stand froze him (below). Settled is the same
+                    // one-step tolerance `at_node` uses: a radius, not an equality.
+                    let is_farm = self.is_farm_role(&node_entity);
+                    let spot_point = is_farm
+                        .then(|| self.farm_spot_point_of(&node_entity, spot))
+                        .flatten();
+                    // **Settled is standing on the recorded stance** (ADR 0035 invariant 4):
+                    // the planner-certified end of the route to this spot, recorded in the
+                    // task at plan time and re-recorded on every re-plan to the same spot
+                    // (`motion.rs`). On open ground it is the diagram spot itself; beside a
+                    // tree covering the spot, or a man standing on it, it is the closest
+                    // point the plan could certify — however far that is from the diagram
+                    // point (measured 0.325 tile and more, past any radius-plus-step reach a
+                    // fallback tolerance could honestly claim). No stall count, no stale
+                    // fraction: the stance is per-spot state, set when the spot is planned
+                    // and unset only by the next plan.
+                    let settled_at_spot = {
+                        let aim = if stance != (Fixed::ZERO, Fixed::ZERO) {
+                            Some(stance)
+                        } else {
+                            spot_point
+                        };
+                        aim.is_some_and(|point| {
+                            let dx = i128::from(entity.position.0.raw() - point.0.raw());
+                            let dy = i128::from(entity.position.1.raw() - point.1.raw());
+                            dx * dx + dy * dy <= i128::from(step) * i128::from(step)
+                        })
+                    };
+                    let taking_at = if is_farm { settled_at_spot } else { at_node };
+
                     // **No seat is walked to any more** (D293, owner 2026-11-19: *"Drop it and let the crowds jam"*). The settle
                     // arm used to walk a gatherer the last half tile onto a private place round the node, one man per point, so no
                     // two men ever pressed. No seat is reserved on the way in - the route ends at the resource - but the original
@@ -1777,6 +1900,7 @@ impl World {
                     let queued = refused && self.crowded_by_node_sitter(entity.id, node, step);
                     if queued
                         && !at_node
+                        && !is_farm
                         && let Some(seat) = self.arrival_seat(entity.id, node, entity.position)
                     {
                         work.seats.push((entity.id, seat));
@@ -1813,22 +1937,51 @@ impl World {
                             work.retasks.push((entity.id, next));
                         }
                         (Fixed::ZERO, Fixed::ZERO)
-                    } else if at_node {
+                    } else if is_farm
+                        && !settled_at_spot
+                        && let Some(spot) = spot_point
+                    {
+                        // **Between spots the farmer walks, and taking is paused** (ADR 0035
+                        // invariant 4): he takes only while settled at a spot. This arm must
+                        // precede the `progress > 0` standstill below — a man part-way through
+                        // the fraction toward his next whole unit carries `progress > 0`, and
+                        // standing him still here would freeze him between spots for ever.
+                        // The walk follows the route's waypoints (entry and between spots alike
+                        // now carry a planted route), aiming at the recorded stance when the
+                        // route is spent — never straight at a diagram spot the plan could not
+                        // certify, which is a step into a grown box refused for ever.
+                        let delta = entity.speed.div_exact(tick_rate).map_err(|err| {
+                            SimError::Displacement {
+                                id: entity.id,
+                                detail: err.to_string(),
+                            }
+                        })?;
+                        let aim = if stance != (Fixed::ZERO, Fixed::ZERO) {
+                            stance
+                        } else {
+                            spot
+                        };
+                        let mut next = self.next_waypoint(entity.id).unwrap_or(aim);
+                        if next == entity.position {
+                            next = aim;
+                        }
+                        let (dx, dy) = step_towards(entity.position, next, delta.raw());
+                        (Fixed::from_raw(dx), Fixed::from_raw(dy))
+                    } else if taking_at {
                         // Standing still at the thing being worked is what entitles a worker to take from it.
                         // **A standing tree is chopped down first.** Until its hit points are gone it yields nothing;
                         // when they are, it falls where it stands and is then cut for wood (the owner's rule). A bush or
                         // a mine has no hit points, so this branch never runs for them.
                         // Only a **resource node** is felled. A farm is a building with hit points of its own, and
                         // chopping it was how the first version of this left every farmer standing in a field.
-                        let standing = self
-                            .find(node)
-                            .is_some_and(|n| matches!(n.kind, EntityKind::Resource(_)) && n.hp > 0);
+                        let standing = matches!(node_entity.kind, EntityKind::Resource(_))
+                            && node_entity.hp > 0;
                         if standing {
                             work.chops.push(entity.id);
                             (Fixed::ZERO, Fixed::ZERO)
                         } else {
                             let (take, kept) = self.take_amount(entity);
-                            let node_left = self.find(node).map(|n| n.amount.raw()).unwrap_or(0);
+                            let node_left = node_entity.amount.raw();
                             work.takes.push((entity.id, take, kept));
 
                             // Two reasons to head home: the load is full, or the node just gave its

@@ -318,6 +318,44 @@ impl World {
         ))
     }
 
+    /// **One of a farm's three fixed work spots** (ADR 0035 invariant 4; owner diagram
+    /// `graph.png`): Stop 1 upper-left, Stop 2 lower-left, Stop 3 right-middle of the centred
+    /// work zone inside the 3×3 plot, looped 1->2->3. As eighths of the footprint they are
+    /// `(3/8, 3/8)`, `(3/8, 5/8)`, `(5/8, 1/2)` from the plot's top-left — the diagram's two
+    /// left spots share an x, the right spot sits mid-height between them, and every spot is
+    /// inside the centred zone (quarter-to-three-quarter inset). On a 3×3 plot the nearest
+    /// edge is 9/8 tiles away, so a farmer's body (radius a fifth of a tile) stays wholly
+    /// inside the plot at every spot. Derived from the footprint, never stored: the plot does
+    /// not move, so the task needs only the spot index.
+    pub(crate) fn farm_spot_point(&self, farm: EntityId, spot: u8) -> Option<(Fixed, Fixed)> {
+        self.farm_spot_point_of(self.find(farm)?, spot)
+    }
+
+    /// The same spot, derived from a farm entity already in hand — the tick loop asks every
+    /// tick and already holds the node, so the by-id form's re-find is pure waste there.
+    pub(crate) fn farm_spot_point_of(&self, entity: &Entity, spot: u8) -> Option<(Fixed, Fixed)> {
+        let anchor = self.tile_of(entity.position);
+        let unit = entity.unit?;
+        let (width, height) = self
+            .units
+            .as_ref()
+            .and_then(|units| units.footprint(unit))?;
+        let (wide, tall) = (
+            u16::try_from(width).unwrap_or(1),
+            u16::try_from(height).unwrap_or(1),
+        );
+        let scale = self.scale;
+        let (nx, ny) = match spot % 3 {
+            0 => (3, 3),
+            1 => (3, 5),
+            _ => (5, 4),
+        };
+        Some((
+            Fixed::from_raw(i64::from(anchor.0) * scale + nx * i64::from(wide) * scale / 8),
+            Fixed::from_raw(i64::from(anchor.1) * scale + ny * i64::from(tall) * scale / 8),
+        ))
+    }
+
     /// **A building's footprint as a rectangle**: anchor tile and size, which is what a builder's "am I on it?" question
     /// needs. `footprint_area` answers with the tiles themselves, which allocates; a builder asks this every tick.
     pub(crate) fn footprint_rect(&self, id: EntityId) -> Option<(u16, u16, u16, u16)> {

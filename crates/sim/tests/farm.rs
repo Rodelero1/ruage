@@ -385,6 +385,599 @@ fn an_emptied_farm_leaves_a_husk_that_nothing_blocks_and_then_goes() {
     );
 }
 
+/// The three farm work spots as eighths of the plot (ADR 0035 invariant 4, owner diagram
+/// `graph.png`): Stop 1 upper-left, Stop 2 lower-left, Stop 3 right-middle, looped 1->2->3.
+/// The fixture's own fractions, read off the diagram's centred work zone independently of the
+/// engine's constants, so a wrong spot in the engine disagrees here.
+const SPOT_EIGHTHS: [(i64, i64); 3] = [(3, 3), (3, 5), (5, 4)];
+
+/// Spot centres in raw units for a plot `(left, top, right, bottom)`.
+fn spot_centres(plot: (i64, i64, i64, i64)) -> [(i64, i64); 3] {
+    let (l, t, r, b) = plot;
+    SPOT_EIGHTHS.map(|(nx, ny)| (l + nx * (r - l) / 8, t + ny * (b - t) / 8))
+}
+
+/// Which spot's neighbourhood (Chebyshev `tol`) a point is in, if any.
+fn spot_zone(point: (Fixed, Fixed), centres: &[(i64, i64); 3], tol: i64) -> Option<usize> {
+    centres
+        .iter()
+        .position(|(cx, cy)| (point.0.raw() - cx).abs() <= tol && (point.1.raw() - cy).abs() <= tol)
+}
+
+/// One cycle fixture: the world, its farm and farmer, and the plot as `(left, top, right, bottom)`
+/// in raw units.
+struct CycleScene {
+    world: World,
+    farm: EntityId,
+    farmer: EntityId,
+    plot: (i64, i64, i64, i64),
+    trees: Vec<EntityId>,
+}
+
+/// A farm with 175 food (content's base `food_per_farm`) on clear ground, and one farmer spawned
+/// inside the plot's middle tile, ordered onto it. Spawning inside is the fixture's shortcut past
+/// the approach walk, which the cycle tests are not about.
+fn cycle_scene() -> Option<CycleScene> {
+    let mut world = fresh()?;
+    let (x, y) = clear_ground(&world);
+    let farm = a_farm(&mut world, (x, y), 175);
+    let scale = world.scale();
+    let farmer = EntityId(next_id(&world));
+    world
+        .submit_checked(Command::Spawn {
+            id: farmer,
+            player: 1,
+            kind: EntityKind::Unit,
+            unit: world.role_unit("villager"),
+            position: (
+                Fixed::from_raw((x + 1) * scale + scale / 2),
+                Fixed::from_raw((y + 1) * scale + scale / 2),
+            ),
+            speed: Fixed::from_raw(scale * 8 / 10),
+            hp: 25,
+            amount: 0,
+        })
+        .expect("a farmer inside the plot");
+    world.step().expect("the farmer lands");
+    world
+        .submit_checked(Command::Gather {
+            villager: farmer,
+            node: farm,
+        })
+        .expect("a gather order on the farm");
+    let plot = (x * scale, y * scale, (x + 3) * scale, (y + 3) * scale);
+    Some(CycleScene {
+        world,
+        farm,
+        farmer,
+        plot,
+        trees: Vec::new(),
+    })
+}
+
+fn on_farm(world: &World, farmer: EntityId, farm: EntityId) -> bool {
+    matches!(world.entity(farmer).map(|e| e.task), Some(Task::Gather { node, .. }) if node == farm)
+}
+
+/// **ADR 0035 invariant 4, farm exception**: a farmer cycles the three fixed spots in loop order
+/// (upper-left, lower-left, right-middle, back to upper-left) inside the plot while gathering.
+#[test]
+fn a_farmer_cycles_the_three_spots_in_loop_order() {
+    let Some(CycleScene {
+        mut world,
+        farm,
+        farmer,
+        plot,
+        ..
+    }) = cycle_scene()
+    else {
+        return;
+    };
+    let scale = world.scale();
+    let centres = spot_centres(plot);
+    let mut sequence: Vec<usize> = Vec::new();
+    let mut current_spot: Option<u8> = None;
+    let mut carry_at_spot_start = 0i64;
+    let mut transitions = 0u32;
+    for _ in 0..4_000 {
+        world.step().expect("stepping");
+        let Some(entity) = world.entity(farmer) else {
+            break;
+        };
+        if matches!(entity.task, Task::Return { .. }) {
+            break;
+        }
+        if on_farm(&world, farmer, farm)
+            && let Some(zone) = spot_zone(entity.position, &centres, scale / 6)
+            && sequence.last() != Some(&zone)
+        {
+            sequence.push(zone);
+        }
+        // **Exactly two whole food per spot** (ADR 0035: roughly 1–2, pinned at 2): the
+        // carry delta between spot-index changes is the switch threshold read straight off
+        // the task — 1 or 3 would move every transition's delta with it.
+        if let Task::Gather { spot, .. } = entity.task {
+            match current_spot {
+                None => {
+                    current_spot = Some(spot);
+                    carry_at_spot_start = entity.carry.raw();
+                }
+                Some(at) if at != spot => {
+                    assert_eq!(
+                        entity.carry.raw() - carry_at_spot_start,
+                        2 * scale,
+                        "spot {at} yielded {} whole food before the switch to spot {spot}, want exactly 2",
+                        (entity.carry.raw() - carry_at_spot_start) / scale
+                    );
+                    transitions += 1;
+                    current_spot = Some(spot);
+                    carry_at_spot_start = entity.carry.raw();
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(
+        transitions >= 2,
+        "the switch must fire at least twice in a fill; fired {transitions} times"
+    );
+    assert!(
+        sequence.len() >= 4 && sequence[..4] == [0, 1, 2, 0],
+        "the farmer must visit the spots in loop order 1->2->3->1; visited {sequence:?}"
+    );
+}
+
+/// **Taking is paused between spots** (ADR 0035 invariant 4): every tick the carry grows, the
+/// farmer stood at a spot the tick before — never mid-walk between spots.
+#[test]
+fn a_farmer_takes_nothing_while_walking_between_spots() {
+    let Some(CycleScene {
+        mut world,
+        farm,
+        farmer,
+        plot,
+        ..
+    }) = cycle_scene()
+    else {
+        return;
+    };
+    let scale = world.scale();
+    let centres = spot_centres(plot);
+    let tol = scale / 10;
+    let mut previous_carry = 0i64;
+    let mut previous_pos: Option<(Fixed, Fixed)> = None;
+    let mut increases = 0u32;
+    let mut has_taken = false;
+    // Between-spots state: armed only by moving outside every spot zone after a take, and
+    // consumed (cleared) by the next take — so the entry walk alone, or a man who never
+    // leaves his first spot, cannot satisfy the final assert.
+    let mut between_spots = false;
+    let mut took_after_walking = false;
+    for _ in 0..4_000 {
+        world.step().expect("stepping");
+        let Some(entity) = world.entity(farmer) else {
+            break;
+        };
+        if matches!(entity.task, Task::Return { .. }) {
+            break;
+        }
+        let carry = entity.carry.raw();
+        if carry > previous_carry {
+            increases += 1;
+            if between_spots {
+                took_after_walking = true;
+            }
+            between_spots = false;
+            has_taken = true;
+            let from = previous_pos.expect("a tick before the first take");
+            assert!(
+                centres
+                    .iter()
+                    .any(|(cx, cy)| (from.0.raw() - cx).abs() <= tol
+                        && (from.1.raw() - cy).abs() <= tol),
+                "the carry grew while the farmer stood at {from:?}, which is no work spot in {centres:?}"
+            );
+        }
+        let in_zone = centres.iter().any(|(cx, cy)| {
+            (entity.position.0.raw() - cx).abs() <= tol
+                && (entity.position.1.raw() - cy).abs() <= tol
+        });
+        if !in_zone
+            && has_taken
+            && on_farm(&world, farmer, farm)
+            && previous_pos.is_some_and(|before| before != entity.position)
+        {
+            between_spots = true;
+        }
+        previous_carry = carry;
+        previous_pos = Some(entity.position);
+    }
+    assert!(
+        increases >= 3,
+        "the farmer took at spots: {increases} whole units"
+    );
+    assert!(
+        took_after_walking,
+        "and he walked between spots between the takes"
+    );
+}
+
+/// **The farmer never leaves the plot while working it** (ADR 0035 invariant 4): once he has
+/// taken at a spot, his whole body stays inside the footprint for as long as the gather order
+/// on this farm lasts — entry walk and drop-off trip are not the cycle and are not judged.
+#[test]
+fn a_farmer_never_leaves_the_plot_while_working_it() {
+    let Some(CycleScene {
+        mut world,
+        farm,
+        farmer,
+        plot,
+        ..
+    }) = cycle_scene()
+    else {
+        return;
+    };
+    let (l, t, r, b) = plot;
+    let mut previous_carry = 0i64;
+    let mut has_taken = false;
+    for _ in 0..4_000 {
+        world.step().expect("stepping");
+        let Some(entity) = world.entity(farmer) else {
+            break;
+        };
+        if matches!(entity.task, Task::Return { .. }) {
+            break;
+        }
+        if entity.carry.raw() > previous_carry {
+            has_taken = true;
+        }
+        previous_carry = entity.carry.raw();
+        if has_taken && on_farm(&world, farmer, farm) {
+            let radius = world.body_radius_of(farmer);
+            let (x, y) = (entity.position.0.raw(), entity.position.1.raw());
+            assert!(
+                x - l >= radius && r - x >= radius && y - t >= radius && b - y >= radius,
+                "the farmer's body crossed the plot edge at ({x}, {y}) in plot {plot:?} radius {radius}"
+            );
+        }
+    }
+    assert!(has_taken, "the farmer took from the farm at least once");
+}
+
+/// **A full carry breaks the loop, and the return resumes it at the same spot** (ADR 0035
+/// invariant 4): the spot he filled at is the first spot he works after the drop-off, and the
+/// cycle then steps on to the next.
+#[test]
+fn a_full_carry_breaks_the_loop_and_the_return_resumes_it_at_the_same_spot() {
+    let Some(CycleScene {
+        mut world,
+        farm,
+        farmer,
+        plot,
+        ..
+    }) = cycle_scene()
+    else {
+        return;
+    };
+    let scale = world.scale();
+    let centres = spot_centres(plot);
+    let mut last_zone: Option<usize> = None;
+    let mut last_zone_at_fill: Option<usize> = None;
+    let mut saw_return = false;
+    let mut saw_deposit = false;
+    let mut resumed_zone: Option<usize> = None;
+    let mut next_zone: Option<usize> = None;
+    let mut carry_after_return = 0i64;
+    for _ in 0..8_000 {
+        world.step().expect("stepping");
+        let Some(entity) = world.entity(farmer) else {
+            break;
+        };
+        let carry = entity.carry.raw();
+        if matches!(entity.task, Task::Return { .. }) {
+            saw_return = true;
+            last_zone_at_fill = last_zone;
+            continue;
+        }
+        if saw_return && carry == 0 {
+            saw_deposit = true;
+        }
+        if on_farm(&world, farmer, farm) {
+            if let Some(zone) = spot_zone(entity.position, &centres, scale / 6) {
+                if !saw_deposit {
+                    last_zone = Some(zone);
+                } else if resumed_zone.is_none() {
+                    resumed_zone = Some(zone);
+                } else if next_zone.is_none() && Some(zone) != resumed_zone {
+                    next_zone = Some(zone);
+                }
+            }
+            if saw_deposit {
+                carry_after_return = carry;
+            }
+        }
+        if next_zone.is_some() && carry_after_return > 0 {
+            break;
+        }
+    }
+    assert!(saw_return, "the farmer filled his carry and headed home");
+    assert!(saw_deposit, "and banked the load at the drop site");
+    assert_eq!(
+        resumed_zone, last_zone_at_fill,
+        "the return resumes the cycle at the spot he filled at"
+    );
+    assert_eq!(
+        next_zone,
+        resumed_zone.map(|zone| (zone + 1) % 3),
+        "and the cycle steps on from there"
+    );
+    assert!(
+        carry_after_return > 0,
+        "and he is taking again after the return"
+    );
+}
+
+/// A tree standing on `tile` (absolute tiles), spawned at the tile's centre — D172's
+/// convention, and the only placement whose grown box is the tile's own.
+fn a_tree(world: &mut World, tile: (u16, u16)) -> EntityId {
+    let wood = world.slot_of("wood").expect("a wood column");
+    let id = EntityId(next_id(world));
+    world
+        .submit_checked(Command::Spawn {
+            id,
+            player: 0,
+            kind: EntityKind::Resource(wood),
+            unit: None,
+            position: world.tile_centre(tile),
+            speed: Fixed::ZERO,
+            hp: 20,
+            amount: 100,
+        })
+        .expect("a tree");
+    world.step().expect("the tree lands");
+    id
+}
+
+/// **The fixture cannot silently degenerate into clear ground** (finding 5): the diagram
+/// spot must lie inside the tree tile's grown box (tile half + farmer radius), or the
+/// planner could simply walk onto the spot and the obstruction would exercise nothing.
+fn assert_spot_inside_tree_grown_box(scene: &CycleScene, tree: EntityId, spot: usize) {
+    let scale = scene.world.scale();
+    let tree_at = scene.world.entity(tree).expect("the tree").position;
+    let (sx, sy) = spot_centres(scene.plot)[spot];
+    let grown = scale / 2 + scene.world.body_radius_of(scene.farmer);
+    assert!(
+        (sx - tree_at.0.raw()).abs() <= grown && (sy - tree_at.1.raw()).abs() <= grown,
+        "spot {spot} at ({sx}, {sy}) is outside the tree's grown box (tree at {tree_at:?}, grown {grown}): \
+         the fixture has degenerated into clear ground"
+    );
+}
+
+/// A farm on clear ground with obstructions planted before the farmer is ordered onto it:
+/// `trees` are tile offsets from the plot anchor, and `blocker_spot` parks an idle villager
+/// standing exactly on that work spot. The farmer himself spawns on the plot's south-middle
+/// tile, clear of the spots.
+fn obstructed_scene(trees: &[(u16, u16)], blocker_spot: Option<usize>) -> Option<CycleScene> {
+    let mut world = fresh()?;
+    let (x, y) = clear_ground(&world);
+    let farm = a_farm(&mut world, (x, y), 175);
+    let scale = world.scale();
+    let plot = (x * scale, y * scale, (x + 3) * scale, (y + 3) * scale);
+    let mut planted = Vec::new();
+    for &(dx, dy) in trees {
+        planted.push(a_tree(
+            &mut world,
+            (
+                u16::try_from(x + i64::from(dx)).expect("in range"),
+                u16::try_from(y + i64::from(dy)).expect("in range"),
+            ),
+        ));
+    }
+    if let Some(spot) = blocker_spot {
+        let (sx, sy) = spot_centres(plot)[spot];
+        world
+            .submit_checked(Command::Spawn {
+                id: EntityId(next_id(&world)),
+                player: 1,
+                kind: EntityKind::Unit,
+                unit: world.role_unit("villager"),
+                position: (Fixed::from_raw(sx), Fixed::from_raw(sy)),
+                speed: Fixed::ZERO,
+                hp: 25,
+                amount: 0,
+            })
+            .expect("a man standing on the spot");
+        world.step().expect("the stander lands");
+    }
+    let farmer = EntityId(next_id(&world));
+    world
+        .submit_checked(Command::Spawn {
+            id: farmer,
+            player: 1,
+            kind: EntityKind::Unit,
+            unit: world.role_unit("villager"),
+            position: (
+                Fixed::from_raw((x + 1) * scale + scale / 2),
+                Fixed::from_raw((y + 2) * scale + scale / 2),
+            ),
+            speed: Fixed::from_raw(scale * 8 / 10),
+            hp: 25,
+            amount: 0,
+        })
+        .expect("a farmer in the plot");
+    world.step().expect("the farmer lands");
+    world
+        .submit_checked(Command::Gather {
+            villager: farmer,
+            node: farm,
+        })
+        .expect("a gather order on the farm");
+    Some(CycleScene {
+        world,
+        farm,
+        farmer,
+        plot,
+        trees: planted,
+    })
+}
+
+/// Run until the first full carry (or the budget), recording the stance of every unit taken,
+/// in order, and whether the carry ever grew while the farmer stood more than one step from
+/// his stance — mid-walk between spots. (The final approach step lands on the stance on the
+/// grant tick itself, so one step of tolerance is the honest bound; walking between spots
+/// is hundreds of steps of travel.)
+fn observe_takes(
+    world: &mut World,
+    farmer: EntityId,
+    ticks: u32,
+) -> (Vec<usize>, Vec<(i64, i64)>, bool) {
+    let mut spots: Vec<usize> = Vec::new();
+    let mut stances: Vec<(i64, i64)> = Vec::new();
+    let mut grew_while_walking = false;
+    let mut previous_carry = 0i64;
+    let mut previous_pos: Option<(Fixed, Fixed)> = None;
+    // The stance and spot as of the previous tick: a grant that completes a spot advances
+    // the task (and its stance) on the same tick, so the current values are the next spot's.
+    let mut previous_stance = (Fixed::ZERO, Fixed::ZERO);
+    let mut previous_spot: Option<usize> = None;
+    for _ in 0..ticks {
+        world.step().expect("stepping");
+        let Some(entity) = world.entity(farmer) else {
+            break;
+        };
+        if matches!(entity.task, Task::Return { .. }) {
+            break;
+        }
+        let carry = entity.carry.raw();
+        if carry > previous_carry {
+            let step = entity.speed.raw() / i64::from(world.tick_rate_hz().max(1));
+            let near_stance = previous_stance != (Fixed::ZERO, Fixed::ZERO)
+                && previous_pos.is_some_and(|before| {
+                    let dx = before.0.raw() - previous_stance.0.raw();
+                    let dy = before.1.raw() - previous_stance.1.raw();
+                    dx * dx + dy * dy <= step * step
+                });
+            if !near_stance {
+                grew_while_walking = true;
+            }
+            if let Some(spot) = previous_spot
+                && spots.last() != Some(&spot)
+            {
+                spots.push(spot);
+            }
+            let at = (previous_stance.0.raw(), previous_stance.1.raw());
+            if stances.last() != Some(&at) {
+                stances.push(at);
+            }
+        }
+        previous_carry = carry;
+        previous_pos = Some(entity.position);
+        let (spot_now, stance_now) = match entity.task {
+            Task::Gather { spot, stance, .. } => (Some(usize::from(spot)), stance),
+            _ => (None, (Fixed::ZERO, Fixed::ZERO)),
+        };
+        previous_spot = spot_now;
+        previous_stance = stance_now;
+    }
+    (spots, stances, grew_while_walking)
+}
+
+/// **A spot whose own tile holds a tree is still worked** (finding 1a): the diagram spot sits
+/// inside the tree tile's grown box, so the planner can only certify a stance beside it — the
+/// farmer must till there and cycle on, never stall at the grown boundary.
+#[test]
+fn a_farmer_tills_at_a_spot_whose_own_tile_holds_a_tree() {
+    // Stop 1's point falls in tile offset (1,1).
+    let Some(scene) = obstructed_scene(&[(1, 1)], None) else {
+        return;
+    };
+    assert_spot_inside_tree_grown_box(&scene, scene.trees[0], 0);
+    let CycleScene {
+        mut world, farmer, ..
+    } = scene;
+    let (spots, stances, grew_while_walking) = observe_takes(&mut world, farmer, 6_000);
+    assert!(
+        !grew_while_walking,
+        "the carry grew more than a step from his stance, walking between spots: {stances:?}"
+    );
+    assert!(
+        spots.len() >= 4 && spots[..4] == [0, 1, 2, 0],
+        "the farmer must till at successive spots and loop back to the first; spots {spots:?} at stances {stances:?}"
+    );
+}
+
+/// **A spot beside a tree in the adjacent tile is still worked** (finding 1b): the spot falls
+/// inside the neighbouring tree tile's grown box even though its own tile is clear.
+#[test]
+fn a_farmer_tills_at_a_spot_beside_a_tree_in_the_adjacent_tile() {
+    // The tile north of Stop 1's tile.
+    let Some(scene) = obstructed_scene(&[(1, 0)], None) else {
+        return;
+    };
+    assert_spot_inside_tree_grown_box(&scene, scene.trees[0], 0);
+    let CycleScene {
+        mut world, farmer, ..
+    } = scene;
+    let (spots, stances, grew_while_walking) = observe_takes(&mut world, farmer, 6_000);
+    assert!(
+        !grew_while_walking,
+        "the carry grew more than a step from his stance, walking between spots: {stances:?}"
+    );
+    assert!(
+        spots.len() >= 4 && spots[..4] == [0, 1, 2, 0],
+        "the farmer must till at successive spots and loop back to the first; spots {spots:?} at stances {stances:?}"
+    );
+}
+
+/// **A spot with a man standing on it is worked from beside him** (finding 1c): the stance the
+/// planner certifies is beside the stander, and the farmer tills there and cycles on.
+#[test]
+fn a_farmer_tills_beside_a_man_standing_on_his_spot() {
+    let Some(CycleScene {
+        mut world,
+        farm: _,
+        farmer,
+        ..
+    }) = obstructed_scene(&[], Some(0))
+    else {
+        return;
+    };
+    let (spots, stances, grew_while_walking) = observe_takes(&mut world, farmer, 6_000);
+    assert!(
+        !grew_while_walking,
+        "the carry grew more than a step from his stance, walking between spots: {stances:?}"
+    );
+    assert!(
+        spots.len() >= 4 && spots[..4] == [0, 1, 2, 0],
+        "the farmer must till at successive spots and loop back to the first; spots {spots:?} at stances {stances:?}"
+    );
+}
+
+/// **The next spot, with a man standing on it when the step to it is planned, is worked from
+/// beside him** (finding 1d): the between-spot walk is planted at the advance, so the same
+/// certified-stance question arrives mid-cycle, not only at the order.
+#[test]
+fn a_farmer_steps_to_a_spot_a_man_is_standing_on() {
+    let Some(CycleScene {
+        mut world,
+        farm: _,
+        farmer,
+        ..
+    }) = obstructed_scene(&[], Some(1))
+    else {
+        return;
+    };
+    let (spots, stances, grew_while_walking) = observe_takes(&mut world, farmer, 6_000);
+    assert!(
+        !grew_while_walking,
+        "the carry grew more than a step from his stance, walking between spots: {stances:?}"
+    );
+    assert!(
+        spots.len() >= 4 && spots[..4] == [0, 1, 2, 0],
+        "the farmer must till at successive spots and loop back to the first; spots {spots:?} at stances {stances:?}"
+    );
+}
+
 /// **A spent farm with no free seat idles instead of waiting on it.**
 /// The all-held wait is for a node that still holds work: a plot with no
 /// food left is done, and the engine's answer is the take arm's — look for

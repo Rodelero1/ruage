@@ -236,6 +236,16 @@ impl World {
         // The waypoints this tick's polyline would spend, kept until the step is known to stand: a refused step must give them
         // back, or the body would lose route it never walked.
         let mut spent: Vec<(Fixed, Fixed)> = Vec::new();
+        // **Resolved once per step, gated on the mover's own task** (finding 2): whether this
+        // walk's target is a farm he is gathering — the exemption at the target cut below.
+        // The task cannot change mid-step, so per-leg re-derivation (two `find`s per waypoint
+        // for every mover) bought nothing.
+        let farm_gather_target = match self.find(id).map(|entity| entity.task) {
+            Some(Task::Gather { node, .. }) => self
+                .find(node)
+                .is_some_and(|thing| self.is_farm_role(thing)),
+            _ => false,
+        };
         // A walk crosses at most a handful of waypoints a tick; the bound is against a route that somehow never advances.
         for _ in 0..64 {
             if left <= 0 {
@@ -347,7 +357,19 @@ impl World {
             // This cut fires only for a landing strictly *inside* the target's grown box, which no acceptance-scene walk
             // does (`pile_probe`: the census is bit-identical with the condition in and out), so it has no witness yet and
             // stays in `docs/next-step.md` rather than in the tree.
-            if let Some(target) = self.find(id).and_then(Self::order_target)
+            // **A farmer working a farm is not stopped at its touch** (ADR 0035 invariant 4):
+            // he works at a spot inside the plot, and crossing the grown boundary of a tile
+            // the plot covers is his ordinary walk in — the tree tile under an overlapped
+            // plot is refused by the ground clause below, with a re-plan, not by a stand at
+            // the target's face with none. This bites only when a footprint tile is blocked
+            // by another thing (`solid_boxes` of a farm on open ground is empty, so neither
+            // exemption below can fire there): measured, a farmer whose plot overlapped
+            // forest stood at the grown corner for 1,200 ticks (`WaitTarget`, no re-plan)
+            // and the plot never emptied, so no reseed ever fired — `tests/reseed.rs` and
+            // `tests/farm.rs`'s tree-on-the-spot fixture both fail with these exemptions
+            // removed, and pass with them.
+            if !farm_gather_target
+                && let Some(target) = self.find(id).and_then(Self::order_target)
                 && target != id
                 && let Some(entity) = self.find(id)
                 && let Some(contact) = {
@@ -450,6 +472,7 @@ impl World {
             return;
         };
         if let Ok(points) = self.plan_path(Some(id), from, goal) {
+            let last = points.last().copied();
             self.put_route(
                 id,
                 crate::Route {
@@ -458,6 +481,9 @@ impl World {
                     mates,
                 },
             );
+            if let Some(last) = last {
+                self.note_farm_stance(id, last);
+            }
             self.repath_count += 1;
         }
     }
@@ -533,6 +559,7 @@ impl World {
             })
             .collect();
         if let Ok(points) = self.plan_path_avoiding(Some(id), from, goal, &held) {
+            let last = points.last().copied();
             self.put_route(
                 id,
                 crate::Route {
@@ -541,7 +568,33 @@ impl World {
                     mates,
                 },
             );
+            if let Some(last) = last {
+                self.note_farm_stance(id, last);
+            }
             self.repath_count += 1;
+        }
+    }
+
+    /// **Re-record a farmer's stance from a re-plan's certified end** (ADR 0035 invariant 4):
+    /// the stance is wherever the newest route to the current spot actually ends, so a man
+    /// refused at the old stance (a stander moved onto it) settles at the new closest point
+    /// instead of walking at the occupied one for ever. A non-farm gather's stance is inert
+    /// and never written.
+    fn note_farm_stance(&mut self, id: EntityId, stance: (Fixed, Fixed)) {
+        let node = match self.find(id).map(|entity| entity.task) {
+            Some(Task::Gather { node, .. }) => node,
+            _ => return,
+        };
+        if !self
+            .find(node)
+            .is_some_and(|entity| self.is_farm_role(entity))
+        {
+            return;
+        }
+        if let Some(entity) = self.find_mut(id)
+            && let Task::Gather { stance: slot, .. } = &mut entity.task
+        {
+            *slot = stance;
         }
     }
 
@@ -577,6 +630,18 @@ impl World {
         // at the same point, so this only re-draws the leg the queue stands on. Where no room exists the search
         // fails, the old route stays, and the man stands (the corridor, the 0024 wait) - never through.
         match self.find(id)?.task {
+            // **A spent farm gather still has a goal** (ADR 0035 invariant 4): its recorded
+            // stance, or the diagram spot when no stance was recorded yet. Without this a
+            // spent route bailed here and a man refused at a tree-covered spot stood for
+            // the match — measured, a plot never emptied and no reseed ever fired.
+            Task::Gather { stance, .. } if stance != (Fixed::ZERO, Fixed::ZERO) => Some(stance),
+            Task::Gather { node, spot, .. }
+                if self
+                    .find(node)
+                    .is_some_and(|entity| self.is_farm_role(entity)) =>
+            {
+                self.farm_spot_point(node, spot)
+            }
             Task::Move { to, .. } | Task::Hunt { to } => Some(to),
             Task::Return { drop, .. } => {
                 let here = self.position(id)?;
@@ -758,7 +823,20 @@ impl World {
                             .find(thing)
                             .is_some_and(|thing| thing.kind == EntityKind::Building)
                 });
-            if !home {
+            // **A farmer gathering a farm does not stop at its touch either** (ADR 0035
+            // invariant 4): the cut above is skipped for him, and this refusal would only
+            // re-impose the stand the cut was skipped to avoid — measured standing at a
+            // forest-overlapped plot's grown corner for the rest of the match. The tiles
+            // under the plot that block are other things' boxes (trees), and the ground
+            // clause below refuses entering them and buys the re-plan.
+            let farm_gather = matches!(entity.task, Task::Gather { .. })
+                && target.is_some_and(|thing| {
+                    thing != id
+                        && self
+                            .find(thing)
+                            .is_some_and(|thing| self.is_farm_role(thing))
+                });
+            if !home && !farm_gather {
                 return Some(StepDecision::WaitTarget);
             }
         }

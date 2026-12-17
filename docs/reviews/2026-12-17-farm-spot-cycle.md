@@ -1,0 +1,26 @@
+# Review — farm spot cycle lands ADR 0035 invariant 4 (2026-12-17)
+
+Build-review-loop: build `general` on `opencode-go/muse-ember-1.1` (`rust-best-practices` + `tdd` loaded each round), review `review` on `opencode-go/deepseek-v4.1-flash` (`rust-review` loaded each round). Rounds: build1 → review1 NOT AGREEMENT (1 blocking settled-spot freeze, 3 major) → build2 (stance redesign) → review2 NOT AGREEMENT (1 major invariant-guard scoping, minors) → build3 (guard + minors) → review4 AGREEMENT (zero blocking/major). 10 files: 9 modified under `crates/sim/` + kept probe `crates/sim/examples/farm_probe.rs`.
+
+## What landed
+
+- Farmer cycles three fixed spots at footprint eighths `(3/8,3/8)`, `(3/8,5/8)`, `(5/8,1/2)` (centred zone, two left + right-middle, loop order), `FARM_SPOT_FOOD=2` whole food per spot, taking only while settled within one step of the recorded planner-certified `stance`, paused between spots; full carry breaks via `Return{spot}` and resumes at the same spot. State: `Task::Gather{spot, spot_food, stance}`; conditional `state_hash` bytes (golden-pinned); old saves refuse (no serde default, snapshot doctrine). No RNG, no ground change (farm mask already all floor), buffer/regrowth economy (0.4/s, cap 15) explicitly NOT implemented.
+- Invariant 4 fixture: farm branch farmer-scoped, requires ≥2 distinct spot zones after the farmer's own first take; non-farm gathering still stillness-checked. Obstructed-spot fixtures: tree in spot's own tile and adjacent tile (spawned at `tile_centre`, grown-box coverage asserted), man standing on spot/next spot.
+- `make ai-review` (D209), folded in as the routine requires: attempted at landing on the working-tree diff (`OCR_ARGS=""`, untracked-junk excludes incl. `AoE2DE/**`) AND four times inside the review rounds. Every attempt failed operationally — OCR sandbox `git grep`/`file_read` timeouts, 7 of 8 items failed at landing, `comments: null`, zero findings obtainable. Accepted from OCR: none (none existed to accept). Refused: none. Substituted evidence: four rounds of manual audit by the review agent re-running every gate itself. The OCR operational failure is recorded here rather than waived silently; re-running `make ai-review` on the committed diff remains a follow-up the next slice can retry when the OCR sandbox cooperates.
+
+## Performance
+
+- Probe `crates/sim/examples/farm_probe.rs` (seed 7, farm at (13,16) beside TC, release, 60,000 ticks), HEAD vs landed diff, reproduced independently by the reviewer (first/full/deposit identical; wall varied 0.33s build / 0.37s reviewer under suite load vs claimed 0.35s):
+
+  | | first food | full carry | deposit | wall 60k |
+  |---|---|---|---|---|
+  | HEAD | 78 ticks | never (frozen at carry 1) | never | 0.91s |
+  | Landed | 63 ticks | 585 ticks | 627 ticks | 0.33–0.37s |
+
+  HEAD never completing means no steady-state % delta is claimable; the claim is completion plus first-food. 585 ticks at farm rate 0.4/s includes 500 ticks of pure taking for 10 food (arithmetic), the remainder entry + spot walks with taking paused.
+- Suite (reviewer re-run round 4, identical tree): **702 passed / 10 failed / 21 ignored** offline — the 10 are exactly the baseline-10 subset of the 16 named in `2026-12-16-0033-signoff.md`, zero new failures; six baseline farm-freeze failures flipped green. `cargo fmt --check` clean; clippy `-p ruage-sim --all-targets -D warnings` clean.
+
+## Stability
+
+Attacked across rounds: settled-spot reach arithmetic (round-1 blocking freeze at tree/blocked spots ≥0.325 tile vs 0.24 reach — fixed by recorded stance, not distance); early-settle on stale progress (per-spot latch replaced it); every Gather/Return mutation path for stale stance (order, advance, resume, shares poach, retask, `resume_idle`/`step_aside`, both replans — verified coherent round 4); full-carry/empty-node ordering vs spot advance; motion.rs farm exemptions (disputed by build, accepted by reviewer with code evidence: load-bearing only on tree-overlapped plots reachable via Spawn/scenario/reseed, inert on legal placements); zero-field hash layout vs pre-feature bytes (golden); old-save refusal vs snapshot doctrine; invariant guard vacuity (round-2 major: woodcutters arming `farm_taken` — fixed farmer-scoped with ≥2-zone requirement, teeth mutation quoted); threshold pinning (const 1 and 3 both fail the cycle test); tree-fixture geometry (corner spawn weakened it — now `tile_centre` + coverage assert, 1,500-raw margin); per-tick linear finds added then hoisted/entity-based (round-4 nits remain: one pre-existing-pattern `find(id)` per step for non-gatherers, event-time finds in grant/deposit — accepted as non-blocking, unmeasured but suite-identical behaviour).
+Own errors, named: build round 1 slices 2–3 passed first run against the slice-1 tracer with no behavioural RED of their own, and slice 6's RED was a compile error (review round 1); round 2's walked-arming tightening shipped without a standalone failing witness (review round 4: minor process deviation, accepted with the assertion now non-vacuous). Orchestrator: five OCR attempts burned ~50+ minutes of wall-clock against an operationally failing sandbox before the landing attempt's failure was accepted as evidence — the attempts are disclosed above, the time is not recoverable.

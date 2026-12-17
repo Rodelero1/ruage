@@ -12,7 +12,8 @@
 //!    leaves him, he must be within **half a diameter** of the building he delivered to.
 //! 4. *"If villager gathers from the resource, resource is not empty, villager is not at 100% carry capacity and changes position
 //!    -> FAIL"* - a man who is at his node, with wood left in it and room in his hands, does not move: standing still while
-//!    working is the whole of that sentence.
+//!    working is the whole of that sentence — except on a farm (ADR 0035), where he cycles three
+//!    fixed spots inside the plot and the bound is his body inside the footprint instead.
 //!
 //! Written before any of them is enforced (D7, SPEC §11): red here means the engine does not yet keep the invariant, which is a
 //! finding, not a broken test.
@@ -331,8 +332,11 @@ fn a_villager_drops_only_within_half_a_diameter_of_the_drop_site() {
     });
 }
 
-/// **4. A man who is working does not move.** At his node, wood still in it, room in his hands: his position must be the same
-/// on the next tick as it was on this one.
+/// **4. A man who is working does not move — except on a farm.** At his node, wood still in it, room in his hands: his position must be the same
+/// on the next tick as it was on this one. A farmer is the one exception (ADR 0035): he cycles
+/// three fixed spots inside the plot, so for him the bound is his whole body inside the
+/// footprint instead of stillness — judged only once he is in, since the walk in crosses the
+/// edge. The fixture asserts he did move between spots, so the exception is exercised, not vacuous.
 /// **Was `#[ignore]`d and red**: measured failing at 0.011 tiles on tick 11 - the seat settle nudging a man onto his square
 /// while he was already within reach of the tree, which is exactly what *"he gathers ... and changes position"* forbids. Kept
 /// by D248's freeze of a working man's place and by not stepping a man who is on his own place; a **guard** now, not a gap.
@@ -340,7 +344,95 @@ fn a_villager_drops_only_within_half_a_diameter_of_the_drop_site() {
 fn a_villager_who_is_gathering_does_not_move() {
     let Some(pack) = pack() else { return };
     let mut scene = scene(&pack).expect("a scene");
-    let workers = scene.workers.clone();
+    // **One farmer on a spawned farm**, beside the four tree men: the exception's half of this
+    // fixture. The farm is spawned finished on a free plot, as `farm.rs` spawns its plots.
+    let farm_unit = scene.world.role_unit("farm").expect("a farm role");
+    let (wide, tall) = scene
+        .world
+        .footprint_of(farm_unit)
+        .expect("a farm footprint");
+    let (wide, tall) = (
+        u16::try_from(wide).expect("a width"),
+        u16::try_from(tall).expect("a height"),
+    );
+    // **A free block with a lane south of the plot**, so the farmer can spawn genuinely
+    // outside it: `spawn_builder`'s first free beside-tile can be inside the footprint
+    // itself (farm floor is free ground), which would let the entry walk satisfy the
+    // moved-between-spots assert below without any cycle ever happening.
+    let block = free_plot(&scene.world, wide + 2, tall + 4);
+    let at = (block.0 + 1, block.1 + 1);
+    let farm_id = EntityId(9_300);
+    scene
+        .world
+        .submit_checked(Command::Spawn {
+            id: farm_id,
+            player: 1,
+            kind: EntityKind::Building,
+            unit: Some(farm_unit),
+            position: scene.world.tile(at),
+            speed: Fixed::ZERO,
+            hp: 480,
+            amount: 175,
+        })
+        .expect("a farm on free ground");
+    scene.world.step().expect("the farm lands");
+    let farmer = EntityId(9_301);
+    let farmer_tile = (block.0 + 1, block.1 + 1 + tall + 2);
+    assert!(
+        scene.world.is_free_ground(farmer_tile.0, farmer_tile.1),
+        "the fixture's free block has no ground south of the plot"
+    );
+    let villager = scene.world.role_unit("villager").expect("a villager role");
+    let scale = scene.world.scale();
+    scene
+        .world
+        .submit_checked(Command::Spawn {
+            id: farmer,
+            player: 1,
+            kind: EntityKind::Unit,
+            unit: Some(villager),
+            position: (
+                Fixed::from_raw(i64::from(farmer_tile.0) * scale + scale / 2),
+                Fixed::from_raw(i64::from(farmer_tile.1) * scale + scale / 2),
+            ),
+            speed: Fixed::parse("0.8", scale).expect("a speed"),
+            hp: 25,
+            amount: 0,
+        })
+        .expect("a farmer south of the plot");
+    scene.world.step().expect("the farmer lands");
+    let farmer_at = scene
+        .world
+        .tile_of_position(scene.world.position(farmer).expect("the farmer's position"));
+    assert!(
+        farmer_at.0 < at.0
+            || farmer_at.0 >= at.0 + wide
+            || farmer_at.1 < at.1
+            || farmer_at.1 >= at.1 + tall,
+        "the farmer spawned inside the plot at {farmer_at:?}: the entry walk must cross the edge"
+    );
+    scene
+        .world
+        .submit_checked(Command::Gather {
+            villager: farmer,
+            node: farm_id,
+        })
+        .expect("a gather order on the farm");
+    let mut workers = scene.workers.clone();
+    workers.push(farmer);
+    // **The farmer's own take, and the distinct spot zones he works after it**: scoped to
+    // this farmer alone (the four tree men carry wood within ticks and must not arm the
+    // exception for him), and requiring a second zone — a man frozen at Stop 1 for ever
+    // records one zone and fails below, however far he walked in to get there.
+    let mut farm_taken = false;
+    let mut farm_zones: Vec<usize> = Vec::new();
+    let setup_scale = scene.world.scale();
+    let spot_centres: [(i64, i64); 3] = [(3, 3), (3, 5), (5, 4)].map(|(nx, ny)| {
+        (
+            i64::from(at.0) * setup_scale + nx * i64::from(wide) * setup_scale / 8,
+            i64::from(at.1) * setup_scale + ny * i64::from(tall) * setup_scale / 8,
+        )
+    });
     let mut was_at: Vec<Option<(Fixed, Fixed)>> = vec![None; workers.len()];
     run(&mut scene, 2_000, |scene, tick| {
         let scale = scene.world.scale();
@@ -362,6 +454,53 @@ fn a_villager_who_is_gathering_does_not_move() {
             let carry = scene.world.carry(*id).raw();
             let full = carry >= i64::from(carry_cap) * scale;
             let radius = scene.world.body_radius_of(*id);
+            // **The farm exception, gated on the farm role itself** — not merely on being a
+            // building: his bound is his whole body inside the plot (ADR 0035 invariant 4),
+            // judged from the first tick he was wholly in, and movement counts toward the
+            // exception only after he himself has taken — the walk in crosses the edge and
+            // settles at Stop 1, which is not the cycle.
+            let on_farm_plot =
+                node_entity.kind == EntityKind::Building && node_entity.unit == Some(farm_unit);
+            if on_farm_plot {
+                if *id == farmer && carry > 0 {
+                    farm_taken = true;
+                }
+                if *id == farmer && farm_taken {
+                    let zone = spot_centres.iter().position(|(cx, cy)| {
+                        (here.0.raw() - cx).abs() <= scale / 6
+                            && (here.1.raw() - cy).abs() <= scale / 6
+                    });
+                    if let Some(zone) = zone
+                        && farm_zones.last() != Some(&zone)
+                    {
+                        farm_zones.push(zone);
+                    }
+                }
+                if let Some(previous) = previous {
+                    let (left, top) = (i64::from(at.0) * scale, i64::from(at.1) * scale);
+                    let (right, bottom) = (
+                        left + i64::from(wide) * scale,
+                        top + i64::from(tall) * scale,
+                    );
+                    let inset = |p: (Fixed, Fixed)| {
+                        (p.0.raw() - left)
+                            .min(right - p.0.raw())
+                            .min(p.1.raw() - top)
+                            .min(bottom - p.1.raw())
+                    };
+                    if inset(previous) >= radius && inset(here) < radius {
+                        return Some(format!(
+                            "tick {tick}: farmer {:?} left his farm plot while gathering from it: \
+                             his body is {:.3} tiles from the nearest plot edge, inside his own \
+                             {:.3} radius",
+                            id.0,
+                            inset(here) as f64 / scale as f64,
+                            radius as f64 / scale as f64
+                        ));
+                    }
+                }
+                continue;
+            }
             let tile = scene.world.resource_tiles(node)[0];
             let at_the_node = gap_to_tile(here, tile, scale) <= radius;
             if let Some(previous) = previous
@@ -386,6 +525,10 @@ fn a_villager_who_is_gathering_does_not_move() {
         }
         None
     });
+    assert!(
+        farm_zones.len() >= 2,
+        "the farmer never worked a second spot zone after his own first take: zones {farm_zones:?}"
+    );
 }
 
 /// The **Euclidean** gap between a body's centre and a square tile, in raw units: zero when the centre is inside it.

@@ -485,6 +485,12 @@ pub struct Construction {
     pub max_hp: i32,
 }
 
+/// Whole food taken at one farm spot before the farmer steps to the next (ADR 0035 invariant 4:
+/// *"tilling at a spot for roughly 1–2 food before stepping to the next"*). Two, the top of that
+/// range: at the farm's `0.4/s` rate one food is a 2.5 s till, two a 5 s till, and the walk
+/// between spots (¾ of a tile, taking paused) is paid half as often.
+pub(crate) const FARM_SPOT_FOOD: u32 = 2;
+
 /// Unit work in progress. A state machine small enough to hash and to explain: walking to a node
 /// and taking from it. Returning to a drop site is the next increment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
@@ -548,6 +554,18 @@ pub enum Task {
         rate_per_tick: Fixed,
         /// The variant's carry, in whole resources.
         carry_cap: u32,
+        /// Farm work-spot index (`0..3`, ADR 0035 invariant 4): which of the farm's three fixed
+        /// spots the farmer is working. Always `0` for non-farm gathering, where it is inert.
+        spot: u8,
+        /// Whole food granted at the current spot since settling there; at
+        /// [`FARM_SPOT_FOOD`] the farmer steps to the next spot. Inert off a farm.
+        spot_food: u32,
+        /// Where the farmer actually stands to work the current spot: the last point of the
+        /// route the planner certified to it (the spot itself on open ground, its closest
+        /// reachable point when a tree or a stander covers the spot). Recorded at plan time
+        /// and on every re-plan to the same spot, so "settled" is asked of a point he can
+        /// stand on, never of the diagram spot he may not be able to reach. `(0, 0)` off a farm.
+        stance: (Fixed, Fixed),
         /// The fraction accumulated toward the next **whole** unit, always under one unit. Resources are whole numbers:
         /// a villager carries `10` wood, never `9.27`, and a node holds `100`, never `87.4` (0 A.D.'s
         /// `ResourceGatherer` takes `GATHER_AMOUNT = 1` at a time and documents its carry as an *integer* amount). This
@@ -563,6 +581,10 @@ pub enum Task {
         slot: usize,
         rate_per_tick: Fixed,
         carry_cap: u32,
+        /// The farm spot to resume at on return (ADR 0035 invariant 4: a full carry breaks the
+        /// loop and the return resumes it). `0` for non-farm gathering, where it is inert.
+        /// Only the index rides home; the food gathered at the spot starts fresh on return.
+        spot: u8,
     },
 }
 
@@ -1991,7 +2013,7 @@ impl World {
     /// player clicked, and exactly on a wall's corner when one of those four cells was solid. Two tests say so directly
     /// (`tile_goal.rs`): a walk to a tile stopped 10,000 raw units from its middle, and a walk to a tile beside a house
     /// stopped **0** units from the house.
-    fn tile_centre(&self, (x, y): (u16, u16)) -> (Fixed, Fixed) {
+    pub fn tile_centre(&self, (x, y): (u16, u16)) -> (Fixed, Fixed) {
         let half = self.scale / 2;
         (
             Fixed::from_raw(i64::from(x) * self.scale + half),
@@ -2015,12 +2037,17 @@ impl World {
         let slot = self.slot_of(&resource)?;
         let from = self.find(node)?.position;
         let drop = self.nearest_drop_site(entity.player, from, entity.variant)?;
+        let spot = match entity.task {
+            Task::Gather { spot, .. } => spot,
+            _ => 0,
+        };
         Some(Task::Return {
             node,
             drop,
             slot,
             rate_per_tick,
             carry_cap,
+            spot,
         })
     }
 
@@ -2321,6 +2348,7 @@ impl World {
             rate_per_tick,
             carry_cap,
             progress,
+            ..
         } = worker.task
         else {
             return (0, Fixed::ZERO);
