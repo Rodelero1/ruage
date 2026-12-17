@@ -543,6 +543,24 @@ impl World {
     /// Multi-blocker: **any** blocker matching the first two arms makes the mover replan
     /// round the whole held list, as today. Only an all-younger, all-give-way crowd lets
     /// the older mover keep his route and stand at contact until they clear.
+    /// **A man settled at his work never moves, whichever side of the contact he
+    /// stands on**: a gatherer with progress on the task (taking), or a
+    /// gatherer/builder whose route is spent (standing at his node/site). One
+    /// definition for both sides — the mover-side exemption in
+    /// `younger_must_go_round` and the blocker-side arm in `will_give_way` must
+    /// agree, or a later task shape added to one copy alone reopens the
+    /// stale-route misread on the other.
+    fn settled_at_work(&self, id: EntityId) -> bool {
+        self.find(id).is_some_and(|entity| {
+            matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0)
+                || (matches!(entity.task, Task::Gather { .. } | Task::Build { .. })
+                    && self
+                        .paths
+                        .get(&id)
+                        .is_none_or(|route| route.points.is_empty()))
+        })
+    }
+
     fn younger_must_go_round(
         &self,
         id: EntityId,
@@ -561,15 +579,7 @@ impl World {
         // delta is the other half of that hold). A gatherer still walking to the node -
         // progress 0, live route - is **not** exempt: the gate applies to him in full,
         // which is what the TC-lane trio's leaver needs.
-        let settled_at_work = self.find(id).is_some_and(|entity| {
-            matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0)
-                || (matches!(entity.task, Task::Gather { .. } | Task::Build { .. })
-                    && self
-                        .paths
-                        .get(&id)
-                        .is_none_or(|route| route.points.is_empty()))
-        });
-        if settled_at_work {
+        if self.settled_at_work(id) {
             return true;
         }
         for (blocker, _) in blockers {
@@ -583,11 +593,12 @@ impl World {
     }
 
     /// **Whether this target-less walk's goal sits inside a blocker's grown
-    /// box** (Hammer A): the one predicate both the gate above and
-    /// `replan_around_bodies`' `keep_seat` scope share. The two must stay
-    /// identical or the Hammer A jam returns - the gate must release exactly
-    /// the walks whose seat the re-plan keeps in the avoid list - so there is
-    /// one definition, here, and both call it.
+    /// box** (Hammer A): the one predicate the gate above,
+    /// `replan_around_bodies`' `keep_seat` scope and `walk_the_step`'s
+    /// `goal_guarded` check share. They must stay identical or the Hammer A
+    /// jam returns - the gate must release exactly the walks whose seat the
+    /// re-plan keeps in the avoid list - so there is one definition, here,
+    /// and all three call it.
     fn goal_inside_blocker_box(
         &self,
         id: EntityId,
@@ -671,13 +682,7 @@ impl World {
         // read true for a man who will never move
         // (`head_on::an_older_walker_replans_round_a_taking_gatherer_in_his_lane`).
         // The spent-route arm covers the gatherer/builder decide hands nothing.
-        if matches!(entity.task, Task::Gather { progress, .. } if progress.raw() > 0)
-            || (matches!(entity.task, Task::Gather { .. } | Task::Build { .. })
-                && self
-                    .paths
-                    .get(&blocker)
-                    .is_none_or(|route| route.points.is_empty()))
-        {
+        if self.settled_at_work(blocker) {
             return false;
         }
         let Some(mover_entity) = self.find(mover) else {
@@ -1345,14 +1350,7 @@ impl World {
                 .get(&id)
                 .is_some_and(|route| !route.points.is_empty())
         {
-            let goal_guarded = self.replan_goal(id).is_some_and(|goal| {
-                blockers.iter().any(|(_, clear)| {
-                    let gx = clear.half.0 + clear.reach;
-                    let gy = clear.half.1 + clear.reach;
-                    (goal.0.raw() - clear.at.0).abs() <= gx
-                        && (goal.1.raw() - clear.at.1).abs() <= gy
-                })
-            });
+            let goal_guarded = self.goal_inside_blocker_box(id, blockers);
             if !goal_guarded {
                 let penetrating = blockers.iter().any(|(_, clear)| {
                     let gx = clear.half.0 + clear.reach;

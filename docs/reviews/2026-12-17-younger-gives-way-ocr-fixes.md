@@ -56,3 +56,17 @@ timeout; preview only). Commit-scope OCR over this landing commit follows the pu
 recorded at landing amend.
 Own errors: none new this slice beyond the wording nit above, caught by review and fixed at
 landing.
+
+## Second OCR pass over `f2ddf47` (2026-12-17, same day)
+
+Commit-scope OCR completed with 2 low maintainability findings, both verified identical
+predicates in code and fixed at landing the same day (orchestrator-applied extraction,
+suite as guard — full suite held at the baseline 9 failures, targeted head_on/farm/
+invariants/overlap/replan green): the settled-at-work predicate now lives once as
+`settled_at_work(id)` called from both sides of the contact (mover exemption and blocker
+exclusion must agree by construction), and `walk_the_step`'s `goal_guarded` check calls the
+shared `goal_inside_blocker_box` helper (its `plain_walk` guard already proves the helper's
+target-less precondition, so the answer is identical). No behaviour change intended or
+measured. A third OCR pass over this amend commit follows; any further low-only findings
+will be recorded as accepted follow-ups rather than chased indefinitely — the duplication
+class this pass closed was the last copy of either predicate in the file.
