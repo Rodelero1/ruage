@@ -581,8 +581,8 @@ impl World {
     /// instead of walking at the occupied one for ever. A non-farm gather's stance is inert
     /// and never written.
     fn note_farm_stance(&mut self, id: EntityId, stance: (Fixed, Fixed)) {
-        let node = match self.find(id).map(|entity| entity.task) {
-            Some(Task::Gather { node, .. }) => node,
+        let (node, spot) = match self.find(id).map(|entity| entity.task) {
+            Some(Task::Gather { node, spot, .. }) => (node, spot),
             _ => return,
         };
         if !self
@@ -591,6 +591,9 @@ impl World {
         {
             return;
         }
+        // Bound to the plot (ADR 0035 invariants 2+4): a re-plan's certified end
+        // may stop outside the footprint.
+        let stance = self.farm_stance_inside_plot(node, spot, stance);
         if let Some(entity) = self.find_mut(id)
             && let Task::Gather { stance: slot, .. } = &mut entity.task
         {
@@ -1207,6 +1210,7 @@ impl World {
     fn order_target(entity: &Entity) -> Option<EntityId> {
         match entity.task {
             Task::Attack { target, .. } => Some(target),
+            // For Gather, order_target IS the task node — there is no second gate point.
             Task::Gather { node, .. } => Some(node),
             Task::Return { drop, .. } => Some(drop),
             Task::Build { site } => Some(site),

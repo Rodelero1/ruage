@@ -488,10 +488,10 @@ impl World {
             .find(node)
             .is_some_and(|entity| self.is_farm_role(entity))
         {
-            route.last().copied().unwrap_or_else(|| {
-                self.farm_spot_point(node, 0)
-                    .unwrap_or((Fixed::ZERO, Fixed::ZERO))
-            })
+            // Bound to the plot (ADR 0035 invariants 2+4): this route's end may
+            // stop up to two tiles outside the footprint at the reach gate.
+            let candidate = route.last().copied().unwrap_or((Fixed::ZERO, Fixed::ZERO));
+            self.farm_stance_inside_plot(node, 0, candidate)
         } else {
             (Fixed::ZERO, Fixed::ZERO)
         };
@@ -554,9 +554,10 @@ impl World {
         // **Already standing on the node's tile**: there is nothing to walk, and the search would answer `NoPath` for a start
         // that is its own goal. That used to be unreachable because the settle walked a man off a node's tile; it is reachable
         // now, because a crowd presses onto whatever ground is between it and the node.
-        let route = if self.tile_of(from) == self.tile_of(to) {
-            Vec::new()
-        } else if self
+        // The farm check comes before the same-tile shortcut: a farmer already on
+        // the anchor tile still gets his planted route to Stop 1, so the stance
+        // recorded from the route end sees the real end (ADR 0035 invariant 4).
+        let route = if self
             .find(node)
             .is_some_and(|entity| self.is_farm_role(entity))
         {
@@ -567,6 +568,8 @@ impl World {
                 Some(spot) => self.plan_path(Some(villager), from, spot)?,
                 None => self.plan_path(Some(villager), from, to)?,
             }
+        } else if self.tile_of(from) == self.tile_of(to) {
+            Vec::new()
         } else if self.find(node).map(|entity| entity.kind) == Some(EntityKind::Building) {
             match self.work_position(from, to) {
                 Some(stand) => self.plan_path(Some(villager), from, stand)?,

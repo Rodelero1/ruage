@@ -2013,6 +2013,8 @@ impl World {
     /// player clicked, and exactly on a wall's corner when one of those four cells was solid. Two tests say so directly
     /// (`tile_goal.rs`): a walk to a tile stopped 10,000 raw units from its middle, and a walk to a tile beside a house
     /// stopped **0** units from the house.
+    /// **Public for integration tests and callers naming a tile middle in engine units** (D198, like `tile` above):
+    /// no bounds check — `(x, y)` must be a valid tile.
     pub fn tile_centre(&self, (x, y): (u16, u16)) -> (Fixed, Fixed) {
         let half = self.scale / 2;
         (

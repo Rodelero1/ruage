@@ -390,6 +390,7 @@ impl World {
                     } = &mut entity.task
                 {
                     let full = entity.carry.raw() >= i64::from(*carry_cap) * scale;
+                    // Granted is whole units only (`take_amount`), so `granted / scale` is exact.
                     *spot_food += u32::try_from(granted / scale).unwrap_or(u32::MAX);
                     if *spot_food >= FARM_SPOT_FOOD && !full {
                         *spot = (*spot + 1) % 3;
@@ -409,7 +410,7 @@ impl World {
                     && let Ok(points) = self.plan_path(Some(worker), here, point)
                     && !points.is_empty()
                 {
-                    let stance = points.last().copied().unwrap_or(point);
+                    let candidate = points.last().copied().unwrap_or(point);
                     self.put_route(
                         worker,
                         Route {
@@ -417,6 +418,13 @@ impl World {
                             ..Route::default()
                         },
                     );
+                    // Bound to the plot (ADR 0035 invariants 2+4): this advance's
+                    // certified end may stop outside the footprint.
+                    let next_spot = match self.find(worker).map(|entity| entity.task) {
+                        Some(Task::Gather { spot, .. }) => spot,
+                        _ => 0,
+                    };
+                    let stance = self.farm_stance_inside_plot(node, next_spot, candidate);
                     if let Some(entity) = self.find_mut(worker)
                         && let Task::Gather { stance: slot, .. } = &mut entity.task
                     {
@@ -705,7 +713,9 @@ impl World {
                 if is_farm
                     && let Some(last) = route.as_ref().and_then(|route| route.last().copied())
                 {
-                    stance = last;
+                    // Bound to the plot (ADR 0035 invariants 2+4): this return
+                    // route's certified end may stop outside the footprint.
+                    stance = self.farm_stance_inside_plot(node, spot, last);
                 }
                 if let Some(route) = route {
                     self.put_route(
@@ -1772,6 +1782,7 @@ impl World {
                     // fraction: the stance is per-spot state, set when the spot is planned
                     // and unset only by the next plan.
                     let settled_at_spot = {
+                        // ZERO stance falls back to the identical diagram point.
                         let aim = if stance != (Fixed::ZERO, Fixed::ZERO) {
                             Some(stance)
                         } else {

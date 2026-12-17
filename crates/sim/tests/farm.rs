@@ -1078,3 +1078,214 @@ fn a_spent_farm_with_no_free_seat_idles() {
         "the newcomer was seated (a {biggest_step}-raw step in one tick), so every face was not held after all"
     );
 }
+
+/// **A farmer walled out of his plot never takes from outside it** (ADR 0035
+/// invariants 2+4): a closed palisade ring round the 3x3 plot makes the plot
+/// unreachable to enter, but the planner's certified end stops beside the ring
+/// — within the 2-tile reach gate, so the order is taken. The stance recorded
+/// from that end must not license taking there: stance is inside the plot or
+/// it is the diagram spot, and a man who cannot enter never settles.
+#[test]
+fn a_farmer_walled_out_of_his_plot_never_takes_from_outside_the_plot() {
+    let Some(mut world) = fresh() else {
+        return;
+    };
+    // Clear ground for the plot, its one-tile wall ring, and the farmer's
+    // approach tile south of the ring.
+    let (x, y) = (40..60i64)
+        .find_map(|yy| {
+            (40..60i64).find_map(|xx| {
+                ((xx - 2)..=(xx + 5))
+                    .all(|tx| {
+                        ((yy - 2)..=(yy + 5)).all(|ty| {
+                            world.is_free_ground(
+                                u16::try_from(tx).expect("in range"),
+                                u16::try_from(ty).expect("in range"),
+                            )
+                        })
+                    })
+                    .then_some((xx, yy))
+            })
+        })
+        .expect("clear ground for a walled plot");
+    let scale = world.scale();
+    let farm = a_farm(&mut world, (x, y), 175);
+    let wall = world.role_unit("palisade_wall").expect("a palisade role");
+    // Queued spawns are not landed yet, so `next_id` would hand every segment
+    // the same id: count up locally instead.
+    let mut next_wall_id = next_id(&world);
+    for dy in -1..=3i64 {
+        for dx in -1..=3i64 {
+            if dx != -1 && dx != 3 && dy != -1 && dy != 3 {
+                continue;
+            }
+            let wall_id = next_wall_id;
+            next_wall_id += 1;
+            world
+                .submit_checked(Command::Spawn {
+                    id: EntityId(wall_id),
+                    player: 1,
+                    kind: EntityKind::Building,
+                    unit: Some(wall),
+                    position: (
+                        Fixed::from_raw((x + dx) * scale),
+                        Fixed::from_raw((y + dy) * scale),
+                    ),
+                    speed: Fixed::ZERO,
+                    hp: 9_900,
+                    amount: 0,
+                })
+                .expect("a wall segment round the plot");
+        }
+    }
+    world.step().expect("the ring lands");
+    let farmer = a_villager(&mut world, (x + 1, y + 5));
+    world
+        .submit_checked(Command::Gather {
+            villager: farmer,
+            node: farm,
+        })
+        .expect("the certified end beside the ring is within the 2-tile reach gate");
+    let plot = (x * scale, y * scale, (x + 3) * scale, (y + 3) * scale);
+    let farm_before = world.entity(farm).expect("the plot").amount.raw();
+    for tick in 0..3_000 {
+        world.step().expect("stepping");
+        let Some(entity) = world.entity(farmer) else {
+            break;
+        };
+        let (px, py) = (entity.position.0.raw(), entity.position.1.raw());
+        let inside = px >= plot.0 && px < plot.2 && py >= plot.1 && py < plot.3;
+        assert!(
+            inside || entity.carry.raw() == 0,
+            "tick {tick}: the farmer took from outside the plot at ({px}, {py}) \
+             (plot {plot:?}, carry {}): stance was recorded outside the footprint",
+            entity.carry.raw()
+        );
+    }
+    assert_eq!(
+        world.entity(farm).expect("the plot").amount.raw(),
+        farm_before,
+        "a farmer who never entered the plot took food out of it"
+    );
+    assert_eq!(
+        world.entity(farmer).map(|entity| entity.carry.raw()),
+        Some(0),
+        "the walled-out farmer's carry stayed empty while he pressed at the ring"
+    );
+}
+
+/// **A farmer already on the anchor tile still gets his planted route to Stop 1**
+/// (ADR 0035 invariant 4): the farm check precedes the same-tile shortcut in
+/// `gather_route`, so ordering him spends a plan (read at `routes_planned`, the
+/// public seam the picker-cost pins use) instead of an empty route — and he
+/// walks to Stop 1 and takes there.
+#[test]
+fn a_farmer_on_the_anchor_tile_is_planned_to_stop_1() {
+    let Some(mut world) = fresh() else {
+        return;
+    };
+    let (x, y) = clear_ground(&world);
+    let scale = world.scale();
+    let farm = a_farm(&mut world, (x, y), 175);
+    let farmer = EntityId(next_id(&world));
+    world
+        .submit_checked(Command::Spawn {
+            id: farmer,
+            player: 1,
+            kind: EntityKind::Unit,
+            unit: world.role_unit("villager"),
+            // Inside the anchor tile (the plot's north-west tile), a quarter-tile
+            // in from its corner — the same tile `tile_of(farm position)` names.
+            position: (
+                Fixed::from_raw(x * scale + scale / 4),
+                Fixed::from_raw(y * scale + scale / 4),
+            ),
+            speed: Fixed::from_raw(scale * 8 / 10),
+            hp: 25,
+            amount: 0,
+        })
+        .expect("a farmer on the anchor tile");
+    world.step().expect("the farmer lands");
+    let before = world.routes_planned();
+    world
+        .submit_checked(Command::Gather {
+            villager: farmer,
+            node: farm,
+        })
+        .expect("a gather order from the anchor tile");
+    world.step().expect("the order lands");
+    let spent = world.routes_planned() - before;
+    assert!(
+        spent >= 1,
+        "ordering a farmer on the anchor tile spent {spent} plans: the same-tile \
+         shortcut answered before the farm branch, so no route to Stop 1 was planted"
+    );
+    let mut took = false;
+    for _ in 0..1_000 {
+        world.step().expect("stepping");
+        if world
+            .entity(farmer)
+            .is_some_and(|entity| entity.carry.raw() > 0)
+        {
+            took = true;
+            break;
+        }
+    }
+    assert!(took, "the anchor-tile farmer walked to Stop 1 and took");
+}
+
+/// **A farmer already standing at Stop 1 still works it**: planning from the
+/// spot to itself is a sane (empty) route, and the recorded stance is the
+/// diagram spot the empty route falls back to.
+#[test]
+fn a_farmer_already_at_stop_1_works_it() {
+    let Some(mut world) = fresh() else {
+        return;
+    };
+    let (x, y) = clear_ground(&world);
+    let scale = world.scale();
+    let farm = a_farm(&mut world, (x, y), 175);
+    let plot = (x * scale, y * scale, (x + 3) * scale, (y + 3) * scale);
+    let (sx, sy) = spot_centres(plot)[0];
+    let farmer = EntityId(next_id(&world));
+    world
+        .submit_checked(Command::Spawn {
+            id: farmer,
+            player: 1,
+            kind: EntityKind::Unit,
+            unit: world.role_unit("villager"),
+            position: (Fixed::from_raw(sx), Fixed::from_raw(sy)),
+            speed: Fixed::from_raw(scale * 8 / 10),
+            hp: 25,
+            amount: 0,
+        })
+        .expect("a farmer at Stop 1");
+    world.step().expect("the farmer lands");
+    world
+        .submit_checked(Command::Gather {
+            villager: farmer,
+            node: farm,
+        })
+        .expect("a gather order at Stop 1");
+    world.step().expect("the order lands");
+    assert!(
+        matches!(
+            world.entity(farmer).map(|entity| entity.task),
+            Some(Task::Gather { stance, spot: 0, .. }) if stance == (Fixed::from_raw(sx), Fixed::from_raw(sy))
+        ),
+        "the stance at Stop 1 is the diagram spot: {:?}",
+        world.entity(farmer).map(|entity| entity.task)
+    );
+    let mut took = false;
+    for _ in 0..1_000 {
+        world.step().expect("stepping");
+        if world
+            .entity(farmer)
+            .is_some_and(|entity| entity.carry.raw() > 0)
+        {
+            took = true;
+            break;
+        }
+    }
+    assert!(took, "the farmer at Stop 1 took without needing a route");
+}

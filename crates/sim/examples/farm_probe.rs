@@ -6,7 +6,7 @@
 //! on the first `site_fits` tile of the ring search around (16, 16) — the `tests/gather.rs`
 //! `a_finished_farm` scene, beside the town centre — then gathers it alone. Prints one line:
 //! the site, the farmer's start tile, ticks from the gather order to the first whole food,
-//! to a full carry of 10, and to the deposit (carry back to zero), plus the wall-clock seconds
+//! to the order's carry cap, and to the deposit (carry back to zero), plus the wall-clock seconds
 //! for a fixed 60,000-tick run from the gather order. Same seed and data on every run, so
 //! HEAD-vs-diff comparisons are the A/B. At HEAD (pre-spot-cycle) the farmer freezes beside
 //! the farm after one food: `full`/`deposit` never fire inside the 60,000 ticks.
@@ -14,9 +14,7 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use ruage_sim::{Command, EntityKind, World};
-
-const FARM: u32 = 50;
+use ruage_sim::{Command, EntityKind, Task, World};
 
 fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -31,6 +29,7 @@ fn main() {
     let mut world = World::new(&settings, 7).expect("world");
     world.seed_from(&map, &economy, &units).expect("seed");
     world.load_resources(&resources).expect("resources");
+    let farm_unit = world.farm_unit().expect("the pack names a farm");
     let scale = world.scale();
 
     let villager = world
@@ -49,7 +48,7 @@ fn main() {
                     (16u16.saturating_add(dx), 16u16.saturating_sub(dy)),
                     (16u16.saturating_sub(dx), 16u16.saturating_sub(dy)),
                 ] {
-                    if world.site_fits(1, FARM, candidate) {
+                    if world.site_fits(1, farm_unit, candidate) {
                         site = Some(candidate);
                         break 'ring;
                     }
@@ -61,7 +60,7 @@ fn main() {
     world
         .submit_checked(Command::Build {
             villager,
-            unit: FARM,
+            unit: farm_unit,
             at: site,
         })
         .expect("build order");
@@ -69,7 +68,7 @@ fn main() {
     let farm = world
         .entities()
         .iter()
-        .filter(|e| e.kind == EntityKind::Building && e.unit == Some(FARM))
+        .filter(|e| e.kind == EntityKind::Building && e.unit == Some(farm_unit))
         .map(|e| e.id)
         .next()
         .expect("the site");
@@ -95,14 +94,25 @@ fn main() {
     let mut first_at = None;
     let mut full_at = None;
     let mut deposit_at = None;
+    // The full threshold is the landed order's carry cap, read after the first
+    // step (when the order has applied) rather than a hard-coded load.
+    let mut carry_cap: Option<u32> = None;
     let began = Instant::now();
     for _ in 0..60_000 {
         world.step().expect("tick");
+        if carry_cap.is_none() {
+            carry_cap = match world.entity(villager).map(|entity| entity.task) {
+                Some(Task::Gather { carry_cap: cap, .. }) => Some(cap),
+                other => panic!("the gather order did not land on the first tick: {other:?}"),
+            };
+        }
         let carry = world.carry(villager).raw();
         if first_at.is_none() && carry >= scale {
             first_at = Some(world.tick() - start_tick);
         }
-        if full_at.is_none() && carry >= 10 * scale {
+        if full_at.is_none()
+            && carry >= i64::from(carry_cap.expect("read on the first tick")) * scale
+        {
             full_at = Some(world.tick() - start_tick);
         }
         if deposit_at.is_none() && full_at.is_some() && carry == 0 {

@@ -340,20 +340,49 @@ impl World {
             .units
             .as_ref()
             .and_then(|units| units.footprint(unit))?;
-        let (wide, tall) = (
-            u16::try_from(width).unwrap_or(1),
-            u16::try_from(height).unwrap_or(1),
-        );
+        let wide = u16::try_from(width).ok()?;
+        let tall = u16::try_from(height).ok()?;
         let scale = self.scale;
-        let (nx, ny) = match spot % 3 {
+        let (nx, ny) = match spot {
             0 => (3, 3),
             1 => (3, 5),
-            _ => (5, 4),
+            2 => (5, 4),
+            _ => return None,
         };
         Some((
             Fixed::from_raw(i64::from(anchor.0) * scale + nx * i64::from(wide) * scale / 8),
             Fixed::from_raw(i64::from(anchor.1) * scale + ny * i64::from(tall) * scale / 8),
         ))
+    }
+
+    /// **Bound a recorded stance to the plot** (ADR 0035 invariants 2+4): the
+    /// candidate stands only on/inside the farm's footprint rectangle; anything
+    /// outside falls back to the diagram spot for `spot`, inside by construction.
+    /// The trap is `gather_route`'s reach gate, which accepts a planner end up
+    /// to two tiles outside the footprint (a walled plot ends beside its ring),
+    /// while `decide` takes whenever settled within one step of the stance with
+    /// no plot bound of its own — an outside stance licensed taking from outside.
+    /// A certified end beside an in-plot obstruction (a tree or a man on the spot)
+    /// lies inside the rectangle and stands, so those men still till.
+    pub(crate) fn farm_stance_inside_plot(
+        &self,
+        farm: EntityId,
+        spot: u8,
+        candidate: (Fixed, Fixed),
+    ) -> (Fixed, Fixed) {
+        let diagram = || {
+            self.farm_spot_point(farm, spot)
+                .unwrap_or((Fixed::ZERO, Fixed::ZERO))
+        };
+        let Some((ax, ay, wide, tall)) = self.footprint_rect(farm) else {
+            return diagram();
+        };
+        let scale = self.scale;
+        let inside = candidate.0.raw() >= i64::from(ax) * scale
+            && candidate.0.raw() <= i64::from(ax.saturating_add(wide)) * scale
+            && candidate.1.raw() >= i64::from(ay) * scale
+            && candidate.1.raw() <= i64::from(ay.saturating_add(tall)) * scale;
+        if inside { candidate } else { diagram() }
     }
 
     /// **A building's footprint as a rectangle**: anchor tile and size, which is what a builder's "am I on it?" question
