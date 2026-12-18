@@ -71,7 +71,8 @@ firing — restore now refuses the ceiling value and `due_rules` saturates its
 increment regardless. A `fired` tick in the far future was adjudicated accepted:
 it only suppresses its rule via `saturating_sub` (no panic path), and save files
 are the player's own local files. Script suite after the fixes: 20 passed
-(12 checkpoint + 8 session) / 0 failed.
+(12 checkpoint + 8 session) / 0 failed. A second commit-scope OCR pass over the
+fix commit completed clean: **0 findings**.
 Own errors: the first test draft let the reviewer's two mutations stay green
 (rule mixing deletable, premature assignment invisible) — both were test-design
 faults in the build spec's minimum pins, now seeded/edited so they cannot recur

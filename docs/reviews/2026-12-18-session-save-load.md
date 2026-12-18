@@ -63,8 +63,20 @@ load restarts the launch seed (the session carries no seed).
 
 OCR disposition: in-loop workspace OCR waived by evidence (known untracked
 `AoE2DE/` traversal timeout; `ocr_health` OK, preview only each round).
-Commit-scope OCR over this landing commit follows the push and is recorded at
-landing amend.
+Commit-scope OCR over `1d46655` completed with 6 findings, all verified and
+fixed in a follow-up commit: **(medium)** the envelope magic's embedded version
+could be bumped apart from `SAVED_SESSION_VERSION`, routing future envelopes to
+the bare branch — the magic is now documented as a fixed family tag that must
+never be bumped with the version; **(medium)** the bin test swept the
+*production* slot path under `crates/view/saves/` — the slot is now an `App`
+field and the test redirects it to a temp directory it owns; **(low)** the world
+bytes rode MessagePack's array encoding (~1.5× inflation) — now `serde_bytes`
+bin encoding (wire change, same-day feature, no released saves); **(low)** a
+failed write/rename left the tmp file — both error paths sweep it; **(low)** the
+pre-commit hook did not refuse `saves/` paths — `(^|/)saves/` added beside the
+data extensions; **(low)** path assertions assumed `/` separators — they now
+compare against the slot path's own rendering. Suites after the fixes:
+view+script+harness 182 passed / 0 failed / 2 ignored.
 Own errors: the first build spec's decode design (typed-decode-or-bare) and its
 "editing the pack must refuse" comment both asserted invariants the code did
 not enforce — the reviewer's scratch mutations were the evidence; the vacuous

@@ -280,6 +280,12 @@ pub const SAVED_SESSION_VERSION: u32 = 1;
 /// like foreign bytes do - so a damaged session silently became a bare
 /// runnerless world. With the magic, intent is stated: bytes carrying it are
 /// an envelope and must decode strictly, and only bytes without it are bare.
+///
+/// The `1` in this magic is part of the fixed family tag, **not**
+/// `SAVED_SESSION_VERSION`: do not bump it when the version changes, or older
+/// builds will fail to recognise new envelopes at all and route them into the
+/// bare branch instead of refusing their version by name. The payload's own
+/// `version` field is the version gate; this tag only says "envelope".
 const ENVELOPE_MAGIC: &[u8] = b"RUAGES1\0";
 
 /// **A match session: the world and the runner's schedule, in one envelope.**
@@ -307,7 +313,10 @@ pub struct SavedSession {
     /// The world tick when this was written; 0 for a bare decode, where the
     /// tick lives inside the world bytes.
     pub tick: u64,
-    /// `World::state` bytes (D235), pack identity included.
+    /// `World::state` bytes (D235), pack identity included. Encoded as a
+    /// MessagePack `bin`, not an array of integers: a plain `Vec<u8>` would
+    /// route through serde's seq impl and inflate every byte past 127.
+    #[serde(with = "serde_bytes")]
     pub world: Vec<u8>,
     /// The runner's resumable state, or `None` for a bare world-only file.
     pub runner: Option<RunnerCheckpoint>,

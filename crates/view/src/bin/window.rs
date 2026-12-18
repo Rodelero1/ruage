@@ -85,11 +85,11 @@ fn save_file() -> PathBuf {
     PathBuf::from("saves").join("save.state")
 }
 
-/// Where a save is written before it renames over `save_file`: the slot is
+/// Where a save is written before it renames over its slot: the slot is
 /// replaced atomically, so a crash mid-write leaves the previous save, never
 /// a torn one.
-fn save_tmp_file() -> PathBuf {
-    save_file().with_file_name("save.state.tmp")
+fn save_tmp_for(slot: &Path) -> PathBuf {
+    slot.with_file_name("save.state.tmp")
 }
 
 /// The content pack as it stood at launch, for the save slot's drift check
@@ -120,6 +120,10 @@ struct App {
     /// Why the launch pack could not be loaded, when it could not: save and
     /// load refuse naming it rather than guess at the launch identity.
     launch_pack_error: Option<String>,
+    /// The save slot's path: `save_file()` in production. A field so the bin
+    /// test can redirect it to a temp directory instead of sweeping (and
+    /// potentially deleting) a developer's real slot in `crates/view/saves/`.
+    save_path: PathBuf,
     world: Option<World>,
     /// The scenario's steps and the personality's rules. `None` until the world is seeded.
     runner: Option<Runner>,
@@ -200,6 +204,7 @@ impl App {
             config_dir,
             launch_pack,
             launch_pack_error,
+            save_path: save_file(),
             world: None,
             runner: None,
             window: None,
@@ -722,8 +727,8 @@ impl App {
         };
         // **Written beside the slot, then renamed over it**: a crash or a full
         // disk mid-write must leave the previous save intact, not a torn one.
-        let path = save_file();
-        let tmp = save_tmp_file();
+        let path = self.save_path.clone();
+        let tmp = save_tmp_for(&path);
         if let Some(dir) = path.parent()
             && let Err(err) = std::fs::create_dir_all(dir)
         {
@@ -734,6 +739,7 @@ impl App {
             return false;
         }
         if let Err(err) = std::fs::write(&tmp, encoded) {
+            let _ = std::fs::remove_file(&tmp);
             self.notice = Some((
                 format!("save refused: {err} ({})", tmp.display()),
                 self.ticks,
@@ -741,6 +747,7 @@ impl App {
             return false;
         }
         if let Err(err) = std::fs::rename(&tmp, &path) {
+            let _ = std::fs::remove_file(&tmp);
             self.notice = Some((
                 format!("save refused: {err} ({})", path.display()),
                 self.ticks,
@@ -777,7 +784,7 @@ impl App {
     }
 
     fn load_now(&mut self) -> bool {
-        let path = save_file();
+        let path = self.save_path.clone();
         let bytes = match std::fs::read(&path) {
             Ok(bytes) => bytes,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
@@ -1451,10 +1458,10 @@ mod tests {
     }
 
     impl SlotCleanup {
-        fn new() -> SlotCleanup {
+        fn new(path: PathBuf) -> SlotCleanup {
             let cleanup = SlotCleanup {
-                path: save_file(),
-                tmp: save_tmp_file(),
+                tmp: save_tmp_for(&path),
+                path,
             };
             cleanup.sweep();
             cleanup
@@ -1463,10 +1470,10 @@ mod tests {
         fn sweep(&self) {
             let _ = std::fs::remove_file(&self.path);
             let _ = std::fs::remove_file(&self.tmp);
-            // `remove_dir` only succeeds on an empty directory, which is exactly
-            // the case that is safe to take.
+            // The test owns its whole temp directory, so taking it recursively
+            // cannot touch a developer's real slot across the tree.
             if let Some(dir) = self.path.parent() {
-                let _ = std::fs::remove_dir(dir);
+                let _ = std::fs::remove_dir_all(dir);
             }
         }
     }
@@ -1489,11 +1496,17 @@ mod tests {
             eprintln!("skipping: generated data absent (D8)");
             return;
         };
-        let path = save_file();
-        let tmp = save_tmp_file();
+        // A temp slot, never the production one: cargo runs this test with the
+        // package dir as cwd, and sweeping `crates/view/saves/` could delete a
+        // developer's real save that happens to live there.
+        let dir =
+            std::env::temp_dir().join(format!("ruage-window-slot-test-{}", std::process::id()));
+        let path = dir.join("save.state");
+        let tmp = save_tmp_for(&path);
+        let slot_display = path.display().to_string();
         // Sweeps whatever a previous interrupted run left behind, and again on
         // drop - passing or panicking both leave the tree clean.
-        let _cleanup = SlotCleanup::new();
+        let _cleanup = SlotCleanup::new(path.clone());
 
         let config = load(&config_dir).expect("the window config loads");
         // Mirroring `main`: the launch pack, captured for the drift check.
@@ -1505,6 +1518,7 @@ mod tests {
             launch_pack,
             launch_pack_error,
         );
+        app.save_path = path.clone();
 
         assert!(!app.save_session(), "nothing seeded, nothing to save");
         assert!(
@@ -1595,7 +1609,7 @@ mod tests {
             notice_text(&app)
         );
         assert!(
-            notice_text(&app).contains("saves/save.state"),
+            notice_text(&app).contains(&slot_display),
             "a decode refusal names the file it refused: {}",
             notice_text(&app)
         );
@@ -1614,7 +1628,7 @@ mod tests {
             notice_text(&app)
         );
         assert!(
-            notice_text(&app).contains("saves/save.state"),
+            notice_text(&app).contains(&slot_display),
             "a missing-save refusal names the path it looked for: {}",
             notice_text(&app)
         );

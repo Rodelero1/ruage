@@ -4,7 +4,7 @@ set -e
 
 staged=$(git diff --cached --name-only)
 bad=$(printf '%s\n' "$staged" | grep -E \
-  '^(Age2HD/|build/|config/gamedata/|config/MANIFEST\.toml)|\.(aoe2spgame|aoe2record|mgz|mgx|slp|drs|wav|mp3|bina|dat)$' \
+  '^(Age2HD/|build/|config/gamedata/|config/MANIFEST\.toml)|\.(aoe2spgame|aoe2record|mgz|mgx|slp|drs|wav|mp3|bina|dat)$|(^|/)saves/' \
   || true)
 
 if [ -n "$bad" ]; then
