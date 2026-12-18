@@ -62,7 +62,16 @@ fixture, which can seed a real world — before Save/Load ships, per review.
 
 OCR disposition: in-loop workspace OCR waived by evidence (known untracked
 `AoE2DE/` traversal timeout; `ocr_health` OK, preview only). Commit-scope OCR over
-this landing commit follows the push and is recorded at landing amend.
+`61a4e59` completed with 2 medium findings, both verified and fixed at landing:
+**(medium)** `tick_rate_hz` was missing from the fingerprint, so sub-tick timings
+rounding identically at two rates shared one — the rate is now mixed in, pinned by
+a 20 Hz vs 21 Hz test whose resolved ticks coincide; **(medium)** a checkpoint
+with `fired_times` at `usize::MAX` was accepted and would overflow on the next
+firing — restore now refuses the ceiling value and `due_rules` saturates its
+increment regardless. A `fired` tick in the far future was adjudicated accepted:
+it only suppresses its rule via `saturating_sub` (no panic path), and save files
+are the player's own local files. Script suite after the fixes: 20 passed
+(12 checkpoint + 8 session) / 0 failed.
 Own errors: the first test draft let the reviewer's two mutations stay green
 (rule mixing deletable, premature assignment invisible) — both were test-design
 faults in the build spec's minimum pins, now seeded/edited so they cannot recur

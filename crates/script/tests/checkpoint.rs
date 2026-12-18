@@ -230,3 +230,54 @@ duration_seconds = 60.0
         .restore_checkpoint(&checkpoint)
         .expect("no rules: empty fired and fired_times are the valid state");
 }
+
+/// Sub-tick timings resolve to the same ticks at 20 Hz and 21 Hz (0.04 s rounds to
+/// tick 1 at both), so only the rate itself can tell the fingerprints apart: a
+/// checkpoint taken at one rate must refuse to restore at the other.
+#[test]
+fn a_tick_rate_change_changes_the_fingerprint() {
+    let text = r#"
+schema = 2
+duration_seconds = 0.04
+
+[[step]]
+at_seconds = 0.04
+player = 1
+kind = "stop"
+villager = 0
+
+[[rule]]
+player = 1
+cooldown_seconds = 0.04
+do = "gather"
+resource = "food"
+"#;
+    let scenario = load_scenario_str(text, "<checkpoint>").expect("the scenario parses");
+    let at_20 = Runner::new(&scenario, 20).expect("a runner");
+    let mut at_21 = Runner::new(&scenario, 21).expect("a runner");
+
+    assert_ne!(
+        at_20.checkpoint().scenario_fingerprint,
+        at_21.checkpoint().scenario_fingerprint,
+        "the same scenario at two tick rates must fingerprint differently"
+    );
+    assert!(
+        at_21.restore_checkpoint(&at_20.checkpoint()).is_err(),
+        "a checkpoint from another tick rate must be refused"
+    );
+}
+
+#[test]
+fn a_fired_times_count_no_live_runner_can_reach_is_refused_and_leaves_the_runner_unchanged() {
+    let mut checkpoint = runner(1.0).checkpoint();
+    checkpoint.fired_times = vec![usize::MAX, 2];
+
+    let mut restored = runner(1.0);
+    seed(&mut restored);
+    let before = restored.checkpoint();
+    assert!(
+        restored.restore_checkpoint(&checkpoint).is_err(),
+        "usize::MAX firings is not a state a live runner produced"
+    );
+    assert_eq!(restored.checkpoint(), before);
+}

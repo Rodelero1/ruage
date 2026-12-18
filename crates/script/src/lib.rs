@@ -419,6 +419,7 @@ fn tick_at(seconds: f64, tick_rate_hz: u32, at_least: u64, what: &str) -> Result
 /// future format change invalidates old fingerprints too - which fails safe:
 /// a refusal at load, never a silent divergence mid-run.
 fn scenario_fingerprint(
+    tick_rate_hz: u32,
     duration_ticks: u64,
     steps: &[(u64, u8, StepKind)],
     rules: &[(u64, u64, Rule)],
@@ -436,6 +437,10 @@ fn scenario_fingerprint(
     // schema's steps happen to Debug-print identically; Debug texts are length-prefixed so
     // the byte stream cannot be reframed across neighbouring fields.
     mix(&SCENARIO_SCHEMA.to_le_bytes());
+    // The rate that resolved seconds into ticks joins the hash: sub-tick timings can
+    // round to identical ticks at two rates, and a checkpoint mixing the two rates'
+    // outcome timestamps must refuse rather than blend.
+    mix(&tick_rate_hz.to_le_bytes());
     mix(&duration_ticks.to_le_bytes());
     mix(&(steps.len() as u64).to_le_bytes());
     for (tick, player, kind) in steps {
@@ -514,7 +519,8 @@ impl Runner {
             rules.push((at, cool, rule.clone()));
         }
         let rules_len = rules.len();
-        let scenario_fingerprint = scenario_fingerprint(duration_ticks, &steps, &rules);
+        let scenario_fingerprint =
+            scenario_fingerprint(tick_rate_hz, duration_ticks, &steps, &rules);
         Ok(Self {
             scenario_fingerprint,
             steps,
@@ -583,6 +589,15 @@ impl Runner {
                 self.rules.len()
             ));
         }
+        // A live count can never sit at the ceiling (it grows by one per firing); only a
+        // corrupted or hand-made checkpoint can put it there, and the next firing would
+        // overflow it. (`due_rules` also saturates, belt and braces.)
+        if checkpoint.fired_times.contains(&usize::MAX) {
+            return Err(
+                "checkpoint fired_times contains a firing count no live runner can reach"
+                    .to_owned(),
+            );
+        }
         if let Some(&bad) = checkpoint
             .fired
             .keys()
@@ -648,7 +663,9 @@ impl Runner {
             };
             self.fired.insert(index, now);
             if let Some(count) = self.fired_times.get_mut(index) {
-                *count += 1;
+                // Saturating: a restored count near the ceiling must stay a count, never
+                // panic in debug or wrap to a small firing tally in release.
+                *count = count.saturating_add(1);
             }
             match resolved {
                 Ok(commands) => {
