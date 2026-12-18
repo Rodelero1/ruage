@@ -971,24 +971,32 @@ pub fn draw_card(
     }
 }
 
+/// How many rows the Escape menu has. **The one number**: `menu_labels`' return
+/// type, `menu_rows`' return type and its stack height all carry it, so a row
+/// added to the labels without bumping it is a compile error in the painter's
+/// index, never a silent under-size.
+const MENU_ROW_COUNT: usize = 6;
+
 /// **The menu's row labels, in order**: the one list both `menu_rows` (which measures it for width)
 /// and `draw_menu` (which paints it) read, so the two cannot drift - a label edited in one place
 /// only would silently under-size its row or panic the painter's index.
-fn menu_labels(show_ids: bool) -> [&'static str; 4] {
+fn menu_labels(show_ids: bool) -> [&'static str; MENU_ROW_COUNT] {
     let ids_label = if show_ids {
         "UNIT IDS ON"
     } else {
         "UNIT IDS OFF"
     };
-    ["RESUME", ids_label, "RESTART", "QUIT"]
+    ["RESUME", "SAVE", "LOAD", ids_label, "RESTART", "QUIT"]
 }
 
-/// The menu's four rows - resume, unit ids, restart, quit - as `(x, y, w, h)` rectangles, centred in the play area.
+/// The menu's six rows - resume, save, load, unit ids, restart, quit - as `(x, y, w, h)` rectangles, centred in the
+/// play area.
 ///
 /// A menu needs words, and the font only grew letters after the HUD needed names; this is the second customer for them.
-/// The width covers the longest label any row can carry in either ids state, so toggling never resizes the menu.
+/// The width covers the longest label any row can carry in either ids state, so toggling never resizes the menu. The
+/// stack height is `MENU_ROW_COUNT` rows, the same const the labels' return type carries.
 #[must_use]
-pub fn menu_rows(frame_width: u32, frame_height: u32) -> [(i32, i32, u32, u32); 4] {
+pub fn menu_rows(frame_width: u32, frame_height: u32) -> [(i32, i32, u32, u32); MENU_ROW_COUNT] {
     let widest = [false, true]
         .into_iter()
         .flat_map(menu_labels)
@@ -998,7 +1006,8 @@ pub fn menu_rows(frame_width: u32, frame_height: u32) -> [(i32, i32, u32, u32); 
     let width = (widest as u32).saturating_add(32);
     let height = 24;
     let gap = 8;
-    let total = 4 * height + 3 * gap;
+    let count = MENU_ROW_COUNT as u32;
+    let total = count * height + (count - 1) * gap;
     let top = (frame_height.saturating_sub(total)) / 2;
     let left = (frame_width.saturating_sub(width)) / 2;
     std::array::from_fn(|index| {
@@ -1021,9 +1030,9 @@ pub fn menu_at(pixel: (i32, i32), frame_width: u32, frame_height: u32) -> Option
         })
 }
 
-/// Draw the menu over whatever is on the screen: a dim wash over the playfield, then the four rows, the chosen one lit.
+/// Draw the menu over whatever is on the screen: a dim wash over the playfield, then the six rows, the chosen one lit.
 ///
-/// `show_ids` is the permanent inspect aid's state (register in `docs/next-step.md`): row 1 says which way it is set.
+/// `show_ids` is the permanent inspect aid's state (register in `docs/next-step.md`): row 3 says which way it is set.
 pub fn draw_menu(
     frame: &mut Frame,
     frame_width: u32,

@@ -566,13 +566,14 @@ fn a_refusal_is_written_in_the_panel() {
     );
 }
 
-/// **Escape opens a menu, and the menu is a place to click.** Four rows - resume, unit ids, restart, quit - each with words
-/// (the font has letters now), each inside the frame, and each clickable: a menu you cannot click is a screenshot.
+/// **Escape opens a menu, and the menu is a place to click.** Six rows - resume, save, load, unit ids, restart, quit -
+/// each with words (the font has letters now), each inside the frame, and each clickable: a menu you cannot click is a
+/// screenshot.
 #[test]
-fn the_menu_has_four_clickable_rows() {
+fn the_menu_has_six_clickable_rows() {
     let (width, height) = (960, 720);
     let rows = ui::menu_rows(width, height);
-    assert_eq!(rows.len(), 4, "resume, unit ids, restart, quit");
+    assert_eq!(rows.len(), 6, "resume, save, load, unit ids, restart, quit");
     for (x, y, w, h) in rows {
         assert!(x >= 0 && y >= 0, "a row starts inside the frame");
         assert!(

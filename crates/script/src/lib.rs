@@ -268,6 +268,114 @@ pub struct RunnerCheckpoint {
     pub outcomes: Vec<(f64, Outcome)>,
 }
 
+/// The saved-session envelope's own version (see `SavedSession`).
+pub const SAVED_SESSION_VERSION: u32 = 1;
+
+/// The envelope's fixed header, prepended to the MessagePack payload by
+/// `encode` and required by `decode` before it will typed-decode at all.
+///
+/// The magic is what makes the bare fallback sound: without it, `decode` had
+/// to guess intent from "did the typed decode fail", and a *truncated*
+/// envelope (or a future one with renamed fields) fails that decode exactly
+/// like foreign bytes do - so a damaged session silently became a bare
+/// runnerless world. With the magic, intent is stated: bytes carrying it are
+/// an envelope and must decode strictly, and only bytes without it are bare.
+const ENVELOPE_MAGIC: &[u8] = b"RUAGES1\0";
+
+/// **A match session: the world and the runner's schedule, in one envelope.**
+///
+/// This format is the *match session*, because a world-only load cannot resume
+/// scripted orders faithfully: the steps a scenario has already run and the
+/// rules' cooldown clocks live in the runner, not in the world, so a load that
+/// restored only the world would re-fire every step from the top. The world
+/// bytes inside keep the engine's own format (D235) untouched - this envelope
+/// only carries them beside the checkpoint.
+///
+/// Bare `--state-out` world bytes are the other layer: the engine format on
+/// its own, with no runner schedule. `decode` reads those as a runnerless
+/// session (`tick` 0, the tick lives inside the world bytes) for headless
+/// repro, where stepping world-only is the point. A window load refuses them:
+/// a session save is what resumes a match, and a bare file cannot. The two
+/// layers cannot be confused even before the magic is consulted: a bare
+/// `World::state` document is `Written { pack, world }` flattened - pack
+/// identity plus world fields - and no world field is named `version`,
+/// `world` or `runner`, so bare bytes could never have typed-decoded as an
+/// envelope; the magic makes that structural accident a stated guarantee.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedSession {
+    pub version: u32,
+    /// The world tick when this was written; 0 for a bare decode, where the
+    /// tick lives inside the world bytes.
+    pub tick: u64,
+    /// `World::state` bytes (D235), pack identity included.
+    pub world: Vec<u8>,
+    /// The runner's resumable state, or `None` for a bare world-only file.
+    pub runner: Option<RunnerCheckpoint>,
+}
+
+impl SavedSession {
+    /// This session as magic-headed, named-field MessagePack, like the world
+    /// state it wraps (see `ENVELOPE_MAGIC` for why the header is there).
+    ///
+    /// # Errors
+    ///
+    /// Only a serialisation failure, which would mean a field type that cannot
+    /// be written.
+    pub fn encode(&self) -> Result<Vec<u8>, String> {
+        let payload = rmp_serde::to_vec_named(self).map_err(|err| err.to_string())?;
+        let mut bytes = Vec::with_capacity(ENVELOPE_MAGIC.len() + payload.len());
+        bytes.extend_from_slice(ENVELOPE_MAGIC);
+        bytes.extend_from_slice(&payload);
+        Ok(bytes)
+    }
+
+    /// A session from `encode`'s bytes, or bare world bytes as a runnerless
+    /// session.
+    ///
+    /// Bytes starting with the magic are an envelope and are decoded strictly:
+    /// a truncated or reshaped one is refused as corrupt, and one of any other
+    /// version is refused by name - neither falls back to bare, because a
+    /// damaged session re-read as a bare world would hand its payload to the
+    /// world loader as if it were engine state. Bytes without the magic are
+    /// the bare layer (see the type docs) - except a proper prefix of the
+    /// magic (the empty file included), which is a torn envelope header and
+    /// refuses as corrupt: no bare world document can begin so, its first
+    /// byte being a MessagePack map header and never 0x52 (`R`).
+    ///
+    /// A future reshaping of these fields under the same magic (renamed
+    /// fields, say) reports `corrupt saved-session envelope: missing field
+    /// …`, not unsupported-version: the version check runs only on a payload
+    /// that decoded at all. Refused either way, with no fallback.
+    ///
+    /// # Errors
+    ///
+    /// `corrupt saved-session envelope: …` when magic-headed bytes do not
+    /// decode as a session, and `unsupported saved-session version {v} (this
+    /// build reads …)` when they decode as a version this build does not read.
+    pub fn decode(bytes: &[u8]) -> Result<SavedSession, String> {
+        let Some(payload) = bytes.strip_prefix(ENVELOPE_MAGIC) else {
+            if ENVELOPE_MAGIC.starts_with(bytes) {
+                return Err("corrupt saved-session envelope: truncated magic header".to_owned());
+            }
+            return Ok(SavedSession {
+                version: SAVED_SESSION_VERSION,
+                tick: 0,
+                world: bytes.to_vec(),
+                runner: None,
+            });
+        };
+        let session: SavedSession = rmp_serde::from_slice(payload)
+            .map_err(|err| format!("corrupt saved-session envelope: {err}"))?;
+        if session.version != SAVED_SESSION_VERSION {
+            return Err(format!(
+                "unsupported saved-session version {} (this build reads {SAVED_SESSION_VERSION})",
+                session.version
+            ));
+        }
+        Ok(session)
+    }
+}
+
 /// Runs a scenario against a world, one tick at a time.
 pub struct Runner {
     scenario_fingerprint: u64,

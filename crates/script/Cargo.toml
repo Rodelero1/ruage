@@ -11,4 +11,5 @@ ruage-data = { path = "../data" }
 ruage-fixed = { path = "../fixed" }
 ruage-sim = { path = "../sim" }
 serde = { version = "1", features = ["derive"] }
+rmp-serde = "1"
 toml = "0.8"

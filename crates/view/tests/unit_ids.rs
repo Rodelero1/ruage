@@ -193,17 +193,17 @@ fn ids_off_is_pixel_identical_to_the_default() {
 fn the_menu_has_a_unit_ids_row() {
     let (width, height) = (960, 720);
     let rows = ui::menu_rows(width, height);
-    assert_eq!(rows.len(), 4, "resume, unit ids, restart, quit");
-    let (x, y, w, h) = rows[1];
+    assert_eq!(rows.len(), 6, "resume, save, load, unit ids, restart, quit");
+    let (x, y, w, h) = rows[3];
     let middle = (x + w as i32 / 2, y + h as i32 / 2);
     assert_eq!(
         ui::menu_at(middle, width, height),
-        Some(1),
-        "the middle of row 1 must pick the unit-ids row"
+        Some(3),
+        "the middle of row 3 must pick the unit-ids row"
     );
 }
 
-/// The row must say which way the aid is set: flipping `show_ids` changes only row 1's pixels.
+/// The row must say which way the aid is set: flipping `show_ids` changes only row 3's pixels.
 #[test]
 fn the_menu_ids_row_says_which_way_it_is_set() {
     let (width, height) = (960, 720);
@@ -232,13 +232,13 @@ fn the_menu_ids_row_says_which_way_it_is_set() {
         found
     };
     let rows = ui::menu_rows(width, height);
-    let (x, y, w, h) = rows[1];
+    let (x, y, w, h) = rows[3];
     assert!(
         differs(&off, &on, x, y, w, h) > 0,
-        "row 1 must change when the ids state flips"
+        "row 3 must change when the ids state flips"
     );
     for (index, (x, y, w, h)) in rows.iter().enumerate() {
-        if index == 1 {
+        if index == 3 {
             continue;
         }
         assert_eq!(

@@ -13,9 +13,71 @@ pub mod placement;
 pub use placement::{Placement, Segment, draw_placement};
 pub mod ui;
 
-use ruage_data::Map;
+use ruage_data::{ContentPack, Map};
 use ruage_fixed::Fixed;
 use ruage_sim::{EntityKind, MatchOutcome, Task, TileVision, World};
+
+/// **Why a save or a load must refuse on pack grounds**, or `None` when it may
+/// proceed: the pure half of the window's save slot, so the decision can be
+/// pinned without a window.
+///
+/// The window seeds its world from tables loaded file-by-file at launch, so a
+/// session is only this match under the pack that was in force then:
+///
+/// - the launch pack could not be loaded at all (`launch_error`): the identity
+///   this match plays under is unknown, so neither a save stamped with a fresh
+///   pack's identity nor a load against one can be trusted;
+/// - neither launch pack nor launch error (`None`, `None`): a caller that
+///   forgot to capture - fail closed. The window's `launch_pack()` never
+///   yields this pair (it always captures one or the other);
+/// - the pack changed since launch (`fresh` identity differs from `launch`):
+///   the differing parts are named, because "restart the window" is only
+///   actionable advice when it says what changed;
+/// - the fresh pack carries overrides in force: the window never loaded them,
+///   so this match is not playing the pack a session would name.
+///
+/// Drift is judged before overrides: a changed pack refuses for changing,
+/// whatever else it also carries.
+#[must_use]
+pub fn session_pack_refusal(
+    fresh: &ContentPack,
+    launch: Option<&ContentPack>,
+    launch_error: Option<&str>,
+) -> Option<String> {
+    if let Some(err) = launch_error {
+        return Some(format!(
+            "the content pack could not be loaded at launch ({err}); restart the window so \
+             the launch pack is known before saving or loading"
+        ));
+    }
+    let Some(launch) = launch else {
+        return Some(
+            "no launch pack was captured at launch; restart the window so the launch \
+             pack is known before saving or loading"
+                .to_owned(),
+        );
+    };
+    if fresh.identity() != launch.identity() {
+        let differing = fresh.differences(launch);
+        let names = if differing.is_empty() {
+            "identity".to_owned()
+        } else {
+            differing.join(", ")
+        };
+        return Some(format!(
+            "the content pack changed since launch ({names}); restart the window to play \
+             the changed pack"
+        ));
+    }
+    if !fresh.override_log.is_empty() {
+        let overrides = fresh.override_log.join("; ");
+        return Some(format!(
+            "pack overrides are in force, which the window did not load ({overrides}); \
+             this match is not playing the pack a session save names"
+        ));
+    }
+    None
+}
 
 /// What a unit is doing, as far as a renderer cares: which animation to play, not which node it is
 /// walking to. Derived from the task, never stored (D55).

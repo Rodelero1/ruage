@@ -28,6 +28,12 @@
 *.aoe2record
 *.mgz
 *.mgx
+# The window's one save slot (save_session in crates/view/src/bin/window.rs): a
+# match session — world state plus the runner's schedule — is the player's own
+# content too, and it embeds a whole match besides. Unanchored: the window bin
+# test runs with the package dir as its working directory, so its slot lands in
+# crates/view/saves/ and must stay ignored (and swept) there too.
+saves/
 
 # Manifests carry hashes/counts of the excluded data. Harmless, but pointless
 # without the files they describe, and it names the user's install.

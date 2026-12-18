@@ -1183,6 +1183,7 @@ dependencies = [
 name = "ruage-script"
 version = "0.1.0"
 dependencies = [
+ "rmp-serde",
  "ruage-data",
  "ruage-fixed",
  "ruage-sim",

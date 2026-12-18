@@ -17,7 +17,7 @@ use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
 use ruage_data::{Economy, Map, Units};
-use ruage_script::{Runner, load_scenario_file};
+use ruage_script::{Runner, SAVED_SESSION_VERSION, SavedSession, load_scenario_file};
 use ruage_sim::World;
 use ruage_view::placement::Placement;
 use ruage_view::ui;
@@ -78,9 +78,48 @@ fn load(config: &Path) -> Result<Config, String> {
     })
 }
 
+/// The one save slot (register in `docs/next-step.md`): a match session in a
+/// `saves/` directory beside where the window was launched from, beside the
+/// other player saves `.gitignore` keeps local.
+fn save_file() -> PathBuf {
+    PathBuf::from("saves").join("save.state")
+}
+
+/// Where a save is written before it renames over `save_file`: the slot is
+/// replaced atomically, so a crash mid-write leaves the previous save, never
+/// a torn one.
+fn save_tmp_file() -> PathBuf {
+    save_file().with_file_name("save.state.tmp")
+}
+
+/// The content pack as it stood at launch, for the save slot's drift check
+/// (`ruage_view::session_pack_refusal`): loaded once, in `main`, and here in
+/// the tests, so the two cannot disagree about what "at launch" means. A
+/// failure is captured, not fatal: the window still opens on the tables
+/// `load` read, and only save/load refuse, naming the error.
+fn launch_pack(config_dir: &Path) -> (Option<ruage_data::ContentPack>, Option<String>) {
+    match ruage_data::ContentPack::load(config_dir) {
+        Ok(pack) => (Some(pack), None),
+        Err(err) => (None, Some(err.to_string())),
+    }
+}
+
 /// The whole application: one world, one window, one accumulator.
 struct App {
     config: Config,
+    /// The config directory the window was launched with, kept so a save or a
+    /// load can load the content pack (`ContentPack::load`) that a saved
+    /// session's world bytes name by identity. Loaded per save/load, never
+    /// cached: editing the pack between launch and save must refuse, not be
+    /// silently written under the launch-time identity.
+    config_dir: PathBuf,
+    /// The content pack as it stood at launch (see `launch_pack`): the
+    /// identity this match was seeded under, against which every save/load's
+    /// fresh pack is checked for drift (`session_pack_refusal`).
+    launch_pack: Option<ruage_data::ContentPack>,
+    /// Why the launch pack could not be loaded, when it could not: save and
+    /// load refuse naming it rather than guess at the launch identity.
+    launch_pack_error: Option<String>,
     world: Option<World>,
     /// The scenario's steps and the personality's rules. `None` until the world is seeded.
     runner: Option<Runner>,
@@ -116,7 +155,8 @@ struct App {
     /// The last refusal and the tick it happened on: shown in the HUD for a few seconds, because an order that was not
     /// accepted has to look different from one that was.
     notice: Option<(String, u64)>,
-    /// Escape opens this: a modal that stops the clock (`step` returns early) and offers resume, restart and quit.
+    /// Escape opens this: a modal that stops the clock (`step` returns early) and offers resume, save, load, the
+    /// unit-id toggle, restart and quit.
     menu_open: bool,
     menu_hover: Option<usize>,
     /// **The command card**: what the selected building offers, each button with the command it would send. Rebuilt when
@@ -128,7 +168,7 @@ struct App {
     /// Paused freezes the accumulator rather than the loop: the window keeps drawing, the match stops.
     paused: bool,
     /// **Permanent inspect aid** (register in `docs/next-step.md`): whether each unit's raw id is drawn
-    /// above its body. Toggled by `I` and by menu row 1; passed through to `Highlights` and `draw_menu`.
+    /// above its body. Toggled by `I` and by menu row 3; passed through to `Highlights` and `draw_menu`.
     show_ids: bool,
     /// The window's pace (1x, 1.5x, 2x, 3x, 5x). **Presentation only**: the simulation is fixed-rate (D16), so a speed
     /// change is how many ticks this window runs per interval and nothing in the match knows. A change is allowed
@@ -147,10 +187,19 @@ struct App {
 }
 
 impl App {
-    fn new(config: Config, seed: u64) -> App {
+    fn new(
+        config: Config,
+        config_dir: PathBuf,
+        seed: u64,
+        launch_pack: Option<ruage_data::ContentPack>,
+        launch_pack_error: Option<String>,
+    ) -> App {
         let tick_hz = config.settings.tick_rate_hz.max(1);
         App {
             config,
+            config_dir,
+            launch_pack,
+            launch_pack_error,
             world: None,
             runner: None,
             window: None,
@@ -205,11 +254,24 @@ impl App {
                             self.menu_open = false;
                             self.menu_hover = None;
                         }
-                        // **Permanent inspect aid** (register in `docs/next-step.md`): row 1 toggles ids
+                        // Save closes the menu only when it saved: a refused save keeps the
+                        // menu up, so the player is looking at the thing that refused.
+                        Some(1) => {
+                            if self.save_session() {
+                                self.menu_open = false;
+                                self.menu_hover = None;
+                            }
+                        }
+                        // Load closes the menu itself, and only once the saved match has
+                        // actually replaced this one (`load_session` changes nothing on refusal).
+                        Some(2) => {
+                            self.load_session();
+                        }
+                        // **Permanent inspect aid** (register in `docs/next-step.md`): row 3 toggles ids
                         // and stays open, so the label beside it can be seen to change.
-                        Some(1) => self.toggle_show_ids(),
-                        Some(2) => self.restart(),
-                        Some(3) => std::process::exit(0),
+                        Some(3) => self.toggle_show_ids(),
+                        Some(4) => self.restart(),
+                        Some(5) => std::process::exit(0),
                         _ => {}
                     }
                     return;
@@ -550,7 +612,7 @@ impl App {
     }
 
     /// **Permanent inspect aid** (register in `docs/next-step.md`): flip the unit-id overlay and say so in
-    /// the HUD. One helper for the `I` key and menu row 1, so the notice cannot disagree with the state.
+    /// the HUD. One helper for the `I` key and menu row 3, so the notice cannot disagree with the state.
     fn toggle_show_ids(&mut self) {
         self.show_ids = !self.show_ids;
         // **Redraw now**: outside a running match (paused, or the menu open) no tick runs to trigger the
@@ -567,6 +629,275 @@ impl App {
             },
             self.ticks,
         ));
+    }
+
+    /// **The one save slot** (register in `docs/next-step.md`): write this match - world
+    /// and runner schedule together, as a `SavedSession` - to `saves/save.state`, and
+    /// pause. Returns whether a save was written.
+    ///
+    /// The write is verified before it lands: the bytes are read back through
+    /// `World::from_state` and must hash as this world does, so a save that would
+    /// not load as this match is refused here instead of discovered at load time.
+    /// The pack is checked against launch first (`session_pack_refusal`): a pack
+    /// edited since launch, or one carrying overrides the window never loaded,
+    /// refuses outright rather than stamping a fresh identity over this match.
+    fn save_session(&mut self) -> bool {
+        let saved = self.save_now();
+        // **A refusal is also logged**: the HUD notice is the player's copy, this is
+        // the terminal's, and a save that refused silently from the keyboard looks
+        // exactly like a save that did nothing. Success already eprintlns in
+        // `save_now`, so only the refusal path prints here.
+        if !saved && let Some((notice, _)) = self.notice.as_ref() {
+            eprintln!("{notice}");
+        }
+        // **Redraw now**: outside a running match (paused, or the menu open) no tick
+        // runs to trigger the accumulator's redraw, so without this the notice —
+        // success or refusal alike — would not appear until the match resumes.
+        if let Some(window) = self.window.as_ref() {
+            window.request_redraw();
+        }
+        saved
+    }
+
+    fn save_now(&mut self) -> bool {
+        let (Some(world), Some(runner)) = (self.world.as_ref(), self.runner.as_ref()) else {
+            self.notice = Some(("nothing to save yet".to_owned(), self.ticks));
+            return false;
+        };
+        let pack = match ruage_data::ContentPack::load(&self.config_dir) {
+            Ok(pack) => pack,
+            Err(err) => {
+                self.notice = Some((format!("save refused: {err}"), self.ticks));
+                return false;
+            }
+        };
+        // **The pack this match was seeded under, or a refusal**: a fresh pack is
+        // stamped over this world by `World::state`, so if the files changed since
+        // launch (or carry overrides the window never loaded) the save would name
+        // a pack this match is not playing.
+        if let Some(refusal) = ruage_view::session_pack_refusal(
+            &pack,
+            self.launch_pack.as_ref(),
+            self.launch_pack_error.as_deref(),
+        ) {
+            self.notice = Some((format!("save refused: {refusal}"), self.ticks));
+            return false;
+        }
+        let bytes = match world.state(&pack) {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                self.notice = Some((format!("save refused: {err}"), self.ticks));
+                return false;
+            }
+        };
+        // **Verify before writing**: a file that does not read back as this match has
+        // not been saved, however completely it was written.
+        match World::from_state(&pack, &bytes) {
+            Ok(loaded) if loaded.state_hash() == world.state_hash() => {}
+            Ok(_) => {
+                self.notice = Some((
+                    "save refused: the written state does not read back as this match".to_owned(),
+                    self.ticks,
+                ));
+                return false;
+            }
+            Err(err) => {
+                self.notice = Some((format!("save refused: {err}"), self.ticks));
+                return false;
+            }
+        }
+        let tick = world.tick();
+        let session = SavedSession {
+            version: SAVED_SESSION_VERSION,
+            tick,
+            world: bytes,
+            runner: Some(runner.checkpoint()),
+        };
+        let encoded = match session.encode() {
+            Ok(encoded) => encoded,
+            Err(err) => {
+                self.notice = Some((format!("save refused: {err}"), self.ticks));
+                return false;
+            }
+        };
+        // **Written beside the slot, then renamed over it**: a crash or a full
+        // disk mid-write must leave the previous save intact, not a torn one.
+        let path = save_file();
+        let tmp = save_tmp_file();
+        if let Some(dir) = path.parent()
+            && let Err(err) = std::fs::create_dir_all(dir)
+        {
+            self.notice = Some((
+                format!("save refused: {err} ({})", dir.display()),
+                self.ticks,
+            ));
+            return false;
+        }
+        if let Err(err) = std::fs::write(&tmp, encoded) {
+            self.notice = Some((
+                format!("save refused: {err} ({})", tmp.display()),
+                self.ticks,
+            ));
+            return false;
+        }
+        if let Err(err) = std::fs::rename(&tmp, &path) {
+            self.notice = Some((
+                format!("save refused: {err} ({})", path.display()),
+                self.ticks,
+            ));
+            return false;
+        }
+        self.paused = true;
+        let line = format!("saved tick {tick} -> {}", path.display());
+        eprintln!("{line}");
+        self.notice = Some((line, self.ticks));
+        true
+    }
+
+    /// **Load the one save slot** (register in `docs/next-step.md`): replace this match
+    /// with the saved session at `saves/save.state`, landed paused. Returns whether a
+    /// match was loaded.
+    ///
+    /// Transactional: the file is decoded, the world loaded, the tick cross-checked
+    /// against the envelope and the runner restored *before* anything in this `App`
+    /// changes, so a refused load leaves the current match exactly as it was. Bare
+    /// world files (`--state-out`, world-only) are refused: `--state-in` reads those
+    /// headless, but only a session save carries the runner's schedule a window
+    /// match resumes by. Camera, pace and the unit-id setting survive a load;
+    /// everything that named the old match (selection, card, order, placement) is
+    /// cleared.
+    fn load_session(&mut self) -> bool {
+        let loaded = self.load_now();
+        // **Redraw now** (`save_session`): a load runs while paused or under the menu,
+        // where no tick runs to trigger the accumulator's redraw.
+        if let Some(window) = self.window.as_ref() {
+            window.request_redraw();
+        }
+        loaded
+    }
+
+    fn load_now(&mut self) -> bool {
+        let path = save_file();
+        let bytes = match std::fs::read(&path) {
+            Ok(bytes) => bytes,
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                self.notice = Some((
+                    format!("no save found at {} - load refused", path.display()),
+                    self.ticks,
+                ));
+                return false;
+            }
+            Err(err) => {
+                self.notice = Some((
+                    format!("load refused: {err} ({})", path.display()),
+                    self.ticks,
+                ));
+                return false;
+            }
+        };
+        let session = match SavedSession::decode(&bytes) {
+            Ok(session) => session,
+            Err(err) => {
+                // **The path, always**: a refusal that does not say which file it
+                // refused sends the player hunting through the wrong directory.
+                self.notice = Some((
+                    format!("load refused: {err} ({})", path.display()),
+                    self.ticks,
+                ));
+                return false;
+            }
+        };
+        let Some(checkpoint) = session.runner.as_ref() else {
+            self.notice = Some((
+                format!(
+                    "load refused: {} is a bare world file with no runner schedule; bare world \
+                     files are headless-only (--state-in reads them), and a window load needs \
+                     a session save",
+                    path.display()
+                ),
+                self.ticks,
+            ));
+            return false;
+        };
+        let pack = match ruage_data::ContentPack::load(&self.config_dir) {
+            Ok(pack) => pack,
+            Err(err) => {
+                self.notice = Some((format!("load refused: {err}"), self.ticks));
+                return false;
+            }
+        };
+        // **The same launch check as save** (`save_now`): a pack edited since
+        // launch is not the pack this window is playing, so neither writing a
+        // session under it nor reading one back through it can be this match.
+        if let Some(refusal) = ruage_view::session_pack_refusal(
+            &pack,
+            self.launch_pack.as_ref(),
+            self.launch_pack_error.as_deref(),
+        ) {
+            self.notice = Some((format!("load refused: {refusal}"), self.ticks));
+            return false;
+        }
+        let world = match World::from_state(&pack, &session.world) {
+            Ok(world) => world,
+            Err(err) => {
+                self.notice = Some((
+                    format!("load refused: {err} ({})", path.display()),
+                    self.ticks,
+                ));
+                return false;
+            }
+        };
+        if session.tick != world.tick() {
+            self.notice = Some((
+                format!(
+                    "load refused: corrupt save - the envelope says tick {} but the world \
+                     inside is at tick {} ({})",
+                    session.tick,
+                    world.tick(),
+                    path.display()
+                ),
+                self.ticks,
+            ));
+            return false;
+        }
+        let mut runner = match Runner::new(&self.config.scenario, world.tick_rate_hz()) {
+            Ok(runner) => runner,
+            Err(err) => {
+                self.notice = Some((
+                    format!("load refused: {err} ({})", path.display()),
+                    self.ticks,
+                ));
+                return false;
+            }
+        };
+        if let Err(err) = runner.restore_checkpoint(checkpoint) {
+            self.notice = Some((
+                format!("load refused: {err} ({})", path.display()),
+                self.ticks,
+            ));
+            return false;
+        }
+        // Everything succeeded: only now does the current match go. The camera, the
+        // pace and the unit-id setting are the player's, not the match's, and stay.
+        let tick = world.tick();
+        self.world = Some(world);
+        self.runner = Some(runner);
+        self.selection.clear();
+        self.card.clear();
+        self.card_hover = None;
+        self.order = None;
+        self.placement = None;
+        self.press_at = None;
+        self.last_click = None;
+        self.minimap_drag = false;
+        self.menu_open = false;
+        self.menu_hover = None;
+        self.paused = true;
+        self.accumulated = Duration::ZERO;
+        self.failed = false;
+        self.ticks = tick;
+        self.notice = Some((format!("loaded tick {tick}"), tick));
+        true
     }
 
     /// How long a refusal stays on the panel: three seconds at the world's own tick rate.
@@ -906,11 +1237,21 @@ impl ApplicationHandler for App {
                     // 1..5 are the speed keys, the same five the HUD selector shows. A change is allowed mid-match and
                     // logged here: it is how fast this window watches, not something the match contains.
                     Key::Character(ref key) => {
-                        // With the menu open the keys are the menu's: R restarts, Q quits, Escape (above) resumes.
+                        // With the menu open the keys are the menu's: S saves, L loads, R restarts, Q quits,
+                        // Escape (above) resumes.
                         // **Permanent inspect aid** (register in `docs/next-step.md`): `I` toggles the unit-id
                         // overlay here too, and stays in the menu so the row's label can be seen to change.
                         if self.menu_open {
                             match key.as_str() {
+                                "s" | "S" => {
+                                    if self.save_session() {
+                                        self.menu_open = false;
+                                        self.menu_hover = None;
+                                    }
+                                }
+                                "l" | "L" => {
+                                    self.load_session();
+                                }
                                 "r" | "R" => self.restart(),
                                 "q" | "Q" => event_loop.exit(),
                                 "i" | "I" => self.toggle_show_ids(),
@@ -922,6 +1263,14 @@ impl ApplicationHandler for App {
                         // unit-id overlay and says so in the HUD notice.
                         if key.as_str().eq_ignore_ascii_case("i") {
                             self.toggle_show_ids();
+                            return;
+                        }
+                        // **S quicksaves** (and pauses, inside `save_session`): the one slot,
+                        // `saves/save.state`. Load is deliberately **not** a global key — it
+                        // replaces the match, and a stray keypress must not be able to do that;
+                        // it lives in the menu (row 2, `L` there) where pressing it is a choice.
+                        if key.as_str().eq_ignore_ascii_case("s") {
+                            self.save_session();
                             return;
                         }
                         // **B places a wall** (D156): provisional until the villager's build card exists, and the notice says
@@ -1037,8 +1386,8 @@ impl ApplicationHandler for App {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let config = PathBuf::from(args.first().cloned().unwrap_or_else(|| "config".to_owned()));
-    let config = match load(&config) {
+    let config_dir = PathBuf::from(args.first().cloned().unwrap_or_else(|| "config".to_owned()));
+    let config = match load(&config_dir) {
         Ok(config) => config,
         Err(err) => {
             eprintln!("{err}");
@@ -1058,11 +1407,217 @@ fn main() -> ExitCode {
         .and_then(|at| args.get(at + 1))
         .and_then(|value| value.parse().ok())
         .unwrap_or(7);
-    let mut app = App::new(config, seed);
+    // The launch pack, for the save slot's drift check. A failure here does not
+    // stop the window opening - `load` above already read the tables it plays -
+    // it only makes save/load refuse, naming the error (`launch_pack`).
+    let (launch_pack, launch_pack_error) = launch_pack(&config_dir);
+    let mut app = App::new(config, config_dir, seed, launch_pack, launch_pack_error);
     if let Err(err) = event_loop.run_app(&mut app) {
         eprintln!("run: {err}");
         return ExitCode::FAILURE;
     }
     println!("ticks={}", app.ticks);
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_config_dir() -> Option<PathBuf> {
+        let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("config");
+        if dir.join("gamedata/units.toml").exists() {
+            Some(dir)
+        } else {
+            None
+        }
+    }
+
+    fn notice_text(app: &App) -> String {
+        app.notice
+            .as_ref()
+            .map(|(text, _)| text.clone())
+            .unwrap_or_default()
+    }
+
+    /// Removes the save slot when the test ends - by passing or by panicking -
+    /// so a failed run leaves no `saves/` debris in the tree. Construction
+    /// sweeps first, so debris from an interrupted earlier run goes too.
+    struct SlotCleanup {
+        path: PathBuf,
+        tmp: PathBuf,
+    }
+
+    impl SlotCleanup {
+        fn new() -> SlotCleanup {
+            let cleanup = SlotCleanup {
+                path: save_file(),
+                tmp: save_tmp_file(),
+            };
+            cleanup.sweep();
+            cleanup
+        }
+
+        fn sweep(&self) {
+            let _ = std::fs::remove_file(&self.path);
+            let _ = std::fs::remove_file(&self.tmp);
+            // `remove_dir` only succeeds on an empty directory, which is exactly
+            // the case that is safe to take.
+            if let Some(dir) = self.path.parent() {
+                let _ = std::fs::remove_dir(dir);
+            }
+        }
+    }
+
+    impl Drop for SlotCleanup {
+        fn drop(&mut self) {
+            self.sweep();
+        }
+    }
+
+    /// **The window's save/load, end to end, headless.** One sequential pass over
+    /// the one slot (the path is fixed, so parallel passes would race):
+    /// refused-with-nothing, save, step away, load back to the saved tick and
+    /// hash, then each refusal - a bare world file, a corrupt envelope, a
+    /// missing file - leaving the match it refused to replace (tick, hash,
+    /// selection, menu) exactly as it was.
+    #[test]
+    fn save_and_load_round_trip_through_the_one_slot() {
+        let Some(config_dir) = test_config_dir() else {
+            eprintln!("skipping: generated data absent (D8)");
+            return;
+        };
+        let path = save_file();
+        let tmp = save_tmp_file();
+        // Sweeps whatever a previous interrupted run left behind, and again on
+        // drop - passing or panicking both leave the tree clean.
+        let _cleanup = SlotCleanup::new();
+
+        let config = load(&config_dir).expect("the window config loads");
+        // Mirroring `main`: the launch pack, captured for the drift check.
+        let (launch_pack, launch_pack_error) = launch_pack(&config_dir);
+        let mut app = App::new(
+            config,
+            config_dir.clone(),
+            7,
+            launch_pack,
+            launch_pack_error,
+        );
+
+        assert!(!app.save_session(), "nothing seeded, nothing to save");
+        assert!(
+            notice_text(&app).contains("nothing to save"),
+            "{}",
+            notice_text(&app)
+        );
+        assert!(!path.exists(), "a refused save writes nothing");
+
+        app.step().expect("seed and first tick");
+        let saved_tick = app.world.as_ref().expect("seeded").tick();
+        let saved_checkpoint = app.runner.as_ref().expect("seeded").checkpoint();
+        assert!(app.save_session(), "a seeded match saves");
+        assert!(path.exists());
+        assert!(!tmp.exists(), "the write leaves no tmp behind");
+        let decoded = SavedSession::decode(&std::fs::read(&path).expect("the save reads"))
+            .expect("the save decodes");
+        assert_eq!(decoded.tick, saved_tick);
+        let saved_hash = app.world.as_ref().expect("seeded").state_hash();
+
+        for _ in 0..10 {
+            app.step().expect("step");
+        }
+        let first_id = app
+            .world
+            .as_ref()
+            .expect("seeded")
+            .entities()
+            .first()
+            .expect("an entity")
+            .id
+            .0;
+        app.selection.ids.push(first_id);
+
+        assert!(app.load_session(), "the saved match loads");
+        let world = app.world.as_ref().expect("loaded");
+        assert_eq!(world.tick(), saved_tick);
+        assert_eq!(world.state_hash(), saved_hash);
+        assert!(app.paused);
+        assert_eq!(app.ticks, saved_tick);
+        // **Load-bearing** (the script suite's steps pin is the same claim at the
+        // seam): the restored runner resumes the saved schedule. A load that
+        // skipped `restore_checkpoint` would bring the world back identical -
+        // hash and all - under a fresh runner that re-fires every step from
+        // the top, and nothing else in this test would notice.
+        assert_eq!(
+            app.runner.as_ref().expect("restored").checkpoint(),
+            saved_checkpoint,
+            "the loaded runner resumes the saved schedule, not a fresh one"
+        );
+        assert!(
+            app.selection.ids.is_empty(),
+            "load clears the old match's selection"
+        );
+
+        // Bare world bytes are headless-only: refused, and the match is untouched.
+        let pack = ruage_data::ContentPack::load(&config_dir).expect("the pack");
+        let bare = app
+            .world
+            .as_ref()
+            .expect("loaded")
+            .state(&pack)
+            .expect("the world writes itself down");
+        std::fs::write(&path, &bare).expect("write the bare file");
+        app.selection.ids.push(first_id);
+        app.menu_open = true;
+        assert!(!app.load_session());
+        assert!(notice_text(&app).contains("bare"), "{}", notice_text(&app));
+        let world = app.world.as_ref().expect("still loaded");
+        assert_eq!(world.tick(), saved_tick);
+        assert_eq!(world.state_hash(), saved_hash);
+        assert_eq!(
+            app.selection.ids,
+            vec![first_id],
+            "a refused load keeps the selection"
+        );
+        assert!(app.menu_open, "a refused load leaves the menu as it was");
+
+        // A truncated envelope is corrupt, not bare - and equally untouched.
+        assert!(app.save_session(), "re-save a good envelope");
+        let mut bytes = std::fs::read(&path).expect("the envelope reads");
+        bytes.truncate(bytes.len() / 2);
+        std::fs::write(&path, &bytes).expect("write the cut envelope");
+        assert!(!app.load_session());
+        assert!(
+            notice_text(&app).contains("corrupt"),
+            "{}",
+            notice_text(&app)
+        );
+        assert!(
+            notice_text(&app).contains("saves/save.state"),
+            "a decode refusal names the file it refused: {}",
+            notice_text(&app)
+        );
+        let world = app.world.as_ref().expect("still loaded");
+        assert_eq!(world.tick(), saved_tick);
+        assert_eq!(world.state_hash(), saved_hash);
+        assert_eq!(app.selection.ids, vec![first_id]);
+        assert!(app.menu_open);
+
+        // No file at all.
+        std::fs::remove_file(&path).expect("remove the save");
+        assert!(!app.load_session());
+        assert!(
+            notice_text(&app).contains("no save found"),
+            "{}",
+            notice_text(&app)
+        );
+        assert!(
+            notice_text(&app).contains("saves/save.state"),
+            "a missing-save refusal names the path it looked for: {}",
+            notice_text(&app)
+        );
+        // `_cleanup` drops here, sweeping the slot either way.
+    }
 }
