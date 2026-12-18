@@ -971,15 +971,27 @@ pub fn draw_card(
     }
 }
 
+/// **The menu's row labels, in order**: the one list both `menu_rows` (which measures it for width)
+/// and `draw_menu` (which paints it) read, so the two cannot drift - a label edited in one place
+/// only would silently under-size its row or panic the painter's index.
+fn menu_labels(show_ids: bool) -> [&'static str; 4] {
+    let ids_label = if show_ids {
+        "UNIT IDS ON"
+    } else {
+        "UNIT IDS OFF"
+    };
+    ["RESUME", ids_label, "RESTART", "QUIT"]
+}
+
 /// The menu's four rows - resume, unit ids, restart, quit - as `(x, y, w, h)` rectangles, centred in the play area.
 ///
 /// A menu needs words, and the font only grew letters after the HUD needed names; this is the second customer for them.
-/// The width covers the longest label the row can carry, "UNIT IDS OFF", so toggling never resizes the menu.
+/// The width covers the longest label any row can carry in either ids state, so toggling never resizes the menu.
 #[must_use]
 pub fn menu_rows(frame_width: u32, frame_height: u32) -> [(i32, i32, u32, u32); 4] {
-    const LABELS: [&str; 4] = ["RESUME", "UNIT IDS OFF", "RESTART", "QUIT"];
-    let widest = LABELS
-        .iter()
+    let widest = [false, true]
+        .into_iter()
+        .flat_map(menu_labels)
         .map(|label| crate::font::text_width(label, 2))
         .max()
         .unwrap_or(0);
@@ -1033,12 +1045,7 @@ pub fn draw_menu(
             frame.put(x as i32, y as i32, dim);
         }
     }
-    let ids_label = if show_ids {
-        "UNIT IDS ON"
-    } else {
-        "UNIT IDS OFF"
-    };
-    let labels = ["RESUME", ids_label, "RESTART", "QUIT"];
+    let labels = menu_labels(show_ids);
     for (index, (x, y, w, h)) in menu_rows(frame_width, frame_height).iter().enumerate() {
         let colour = if Some(index) == chosen {
             palette::MENU_ROW

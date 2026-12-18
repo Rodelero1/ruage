@@ -1504,6 +1504,13 @@ pub fn render_with_solids_and(
     frame
 }
 
+/// **Where a unit's ground point and its health-bar row are**: one definition, so the bar and the
+/// id label above it cannot drift apart - the label must name the same head the bar sits on.
+fn unit_anchor(camera: &Camera, position: (f32, f32)) -> ((i32, i32), i32) {
+    let centre = camera.project(drawn_at(position));
+    (centre, centre.1 - 2 * body_half(camera) - 9)
+}
+
 /// The marks themselves, drawn over an existing frame. Rings are **outlines** so they never hide what they mark, and a
 /// health bar sits above the silhouette, clear of the ring.
 pub fn draw_highlights(
@@ -1524,9 +1531,9 @@ pub fn draw_highlights(
         //
         // A **building** keeps the footprint ring it had: its body *is* its footprint, and a farm's 1.5 radius would draw a
         // ring inside its own walls.
-        let (centre, half, curved) = if entity.kind == EntityKind::Unit {
+        let (centre, half, curved, bar_y) = if entity.kind == EntityKind::Unit {
             // The same tile-centre conversion as the marker (D168), or the white ellipse is half a tile below the body it rings.
-            let point = camera.project(drawn_at(entity.position));
+            let (centre, bar_y) = unit_anchor(camera, entity.position);
             let scale = entity.radius.max(0.0) * snapshot.ring_scale;
             let half = (rx * scale, ry * scale);
             // **The ring sits round the feet** (D179). The owner, twice: *"align the center of the ellipse with the bottom side of the
@@ -1538,9 +1545,8 @@ pub fn draw_highlights(
             // its lowest row touched the feet - he had asked for that with *"align the center of the ellipse with the bottom side of
             // the square/triangle"*, and the latest word supersedes it: the centre of the circle is where the unit stands, and the
             // sprite's base rises from that same point.
-            let centre = point;
             // **A body is a circle**, so its ring is an ellipse: the owner saw the diamond and said so.
-            (centre, half, true)
+            (centre, half, true, bar_y)
         } else {
             let (across, down) = entity.footprint;
             let anchor = (
@@ -1553,10 +1559,12 @@ pub fn draw_highlights(
             // A **building** is its footprint, and a footprint is a tile: a diamond is the honest outline there - drawn **just
             // outside** it (D161). At 0.9 it sat inside the grey block, which the owner read as "the white diamond is too small"
             // and, worse, left the block's outer edge looking like ground a unit could stand on.
+            let bar_y = centre.1 - (ry * down as f32 + 2.0) as i32 - 9;
             (
                 centre,
                 (rx * across as f32 + 2.0, ry * down as f32 + 2.0),
                 false,
+                bar_y,
             )
         };
         if curved {
@@ -1568,12 +1576,8 @@ pub fn draw_highlights(
         let bar_width = (rx * 0.6).max(8.0) as i32;
         let bar_x = centre.0 - bar_width / 2;
         // **Above the head, not above the feet** (D178): a unit's body now rises its full height from the point it stands on, so the
-        // bar clears the body's own top row rather than the ring's radius.
-        let bar_y = if entity.kind == EntityKind::Unit {
-            centre.1 - 2 * body_half(camera) - 9
-        } else {
-            centre.1 - half.1 as i32 - 9
-        };
+        // bar clears the body's own top row rather than the ring's radius. `bar_y` arrived with the tuple above:
+        // for a unit from `unit_anchor`, for a building from its footprint's top vertex.
         // A dark border first: a three-pixel bar in green over grass is invisible, which the rendered picture showed and
         // no pixel-count test could.
         frame.fill_rect(bar_x - 1, bar_y - 1, bar_width + 2, 5, palette::HUD_BAR);
@@ -1590,9 +1594,8 @@ pub fn draw_highlights(
             if entity.kind != EntityKind::Unit {
                 continue;
             }
-            // The same anchor the health bar uses, or the label would name a different head than the bar does.
-            let centre = camera.project(drawn_at(entity.position));
-            let bar_y = centre.1 - 2 * body_half(camera) - 9;
+            // The same anchor the health bar uses (`unit_anchor`), or the label would name a different head than the bar does.
+            let (centre, bar_y) = unit_anchor(camera, entity.position);
             let label = entity.id.to_string();
             let label_width = font::text_width(&label, 1);
             let label_x = centre.0 - label_width / 2;

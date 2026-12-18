@@ -553,6 +553,12 @@ impl App {
     /// the HUD. One helper for the `I` key and menu row 1, so the notice cannot disagree with the state.
     fn toggle_show_ids(&mut self) {
         self.show_ids = !self.show_ids;
+        // **Redraw now**: outside a running match (paused, or the menu open) no tick runs to trigger the
+        // accumulator's redraw, so without this the label would describe the old state until the OS happens
+        // to repaint - exactly in the frozen moments this aid is toggled in.
+        if let Some(window) = self.window.as_ref() {
+            window.request_redraw();
+        }
         self.notice = Some((
             if self.show_ids {
                 "unit ids on".to_owned()
