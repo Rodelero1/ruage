@@ -36,8 +36,10 @@ const USAGE: &str = "usage: ruage-headless --config <sim.toml> --map <map.toml> 
                      [--overrides <overrides.toml>] \
                      [--script <scenario.toml>] [--ticks <n>] [--report <seconds>] \
                      [--dump <entities.csv>] [--state-in <state>] --seed <u64>.\n\
-                      With --state-in, only --config, --state-in and --ticks are read;\n\
-                      the seeding flags above are ignored in that mode.";
+                      With --state-in, --map/--economy/--units/--resources/--combat/\n\
+                      --techs/--effects/--civs/--overrides/--seed cannot be combined with it\n\
+                      (the loaded world carries the pack's tables); --script, --report,\n\
+                      --dump and --state-out still apply.";
 
 const KNOWN: [&str; 18] = [
     "--config",
@@ -402,6 +404,32 @@ fn load_saved_world(
     parsed: &BTreeMap<&str, &str>,
     state_path: &str,
 ) -> Result<(World, Option<Runner>, u64), String> {
+    // **Seeding flags refuse, never silently drop**: this runner's rule is that a flag
+    // naming a table the run does not play is an error, not a no-op (the half-table
+    // refusal in the seeded branch). The loaded world carries the pack's tables, so a
+    // `--combat` here could only ever be a lie about what is playing.
+    const SEEDING_FLAGS: [&str; 10] = [
+        "--seed",
+        "--map",
+        "--economy",
+        "--units",
+        "--resources",
+        "--combat",
+        "--techs",
+        "--effects",
+        "--civs",
+        "--overrides",
+    ];
+    if let Some(flag) = SEEDING_FLAGS
+        .iter()
+        .find(|flag| parsed.contains_key(**flag))
+    {
+        return Err(format!(
+            "{flag} cannot be combined with --state-in: the loaded world carries the \
+             pack's map, economy and tables - drop the seeding flags (--script, \
+             --report, --dump and --state-out still apply)"
+        ));
+    }
     let config = parsed.get("--config").copied().ok_or_else(|| {
         "--state-in needs --config: the pack directory is taken from the config file's directory"
             .to_owned()
@@ -416,9 +444,10 @@ fn load_saved_world(
     let world = World::from_state(&pack, &session.world)
         .map_err(|err| format!("state {state_path}: {err}"))?;
     // The envelope tick is the writer's claim about this world; a mismatch means the
-    // envelope and its payload were not written together. Bare decodes name tick 0 and
-    // carry no envelope tick to check - the world's own tick is theirs.
-    if session.runner.is_some() && session.tick != world.tick() {
+    // envelope and its payload were not written together. Keyed on the decoded form
+    // (`bare`), not on the runner's presence: a runnerless envelope carries a tick
+    // claim too. Bare decodes name tick 0 and have no envelope tick to check.
+    if !session.bare && session.tick != world.tick() {
         return Err(format!(
             "state {state_path}: corrupt envelope - envelope tick {} but world tick {}",
             session.tick,
@@ -442,7 +471,9 @@ fn load_saved_world(
         (Some(checkpoint), Some(script)) => {
             let scenario = load_scenario_file(Path::new(script)).map_err(|err| err.to_string())?;
             let mut restored = Runner::new(&scenario, world.tick_rate_hz())?;
-            restored.restore_checkpoint(&checkpoint)?;
+            restored
+                .restore_checkpoint(&checkpoint)
+                .map_err(|err| format!("state {state_path}: {err}"))?;
             runner = Some(restored);
         }
         (Some(_), None) => {

@@ -37,6 +37,7 @@ fn encode_then_decode_round_trips_every_field() {
         tick: 12_345,
         world: vec![0xDE, 0xAD, 0xBE, 0xEF, 0, 1, 2, 255],
         runner: Some(a_checkpoint()),
+        bare: false,
     };
 
     let bytes = session.encode().expect("a session encodes");
@@ -52,6 +53,7 @@ fn an_unknown_envelope_version_is_refused_by_name() {
         tick: 7,
         world: vec![1, 2, 3],
         runner: None,
+        bare: false,
     };
     let bytes = from_the_future.encode().expect("a session encodes");
 
@@ -77,6 +79,7 @@ fn arbitrary_bytes_decode_as_a_bare_runnerless_session() {
     );
     assert_eq!(decoded.world, bare, "the world bytes survive untouched");
     assert_eq!(decoded.runner, None);
+    assert!(decoded.bare, "arbitrary bytes decode as the bare form");
 }
 
 /// **The wire magic, pinned as bytes**: the envelope format boundary is these
@@ -90,6 +93,7 @@ fn a_truncated_envelope_is_refused_as_corrupt_not_read_as_bare() {
         tick: 42,
         world: vec![7u8; 512],
         runner: Some(a_checkpoint()),
+        bare: false,
     };
     let bytes = session.encode().expect("a session encodes");
     // Cut mid-payload: the magic and half the MessagePack survive.
@@ -120,6 +124,7 @@ fn a_future_envelope_with_renamed_fields_is_refused_not_read_as_bare() {
         tick: 42,
         world: vec![7u8; 64],
         runner: Some(a_checkpoint()),
+        bare: false,
     };
     let bytes = session.encode().expect("a session encodes");
     // Rename the "world" key the way a future format version might, at the
@@ -217,6 +222,7 @@ fn a_saved_session_continues_exactly_like_the_uninterrupted_match() {
         tick: world1.tick(),
         world: bare_bytes,
         runner: Some(runner1.checkpoint()),
+        bare: false,
     };
     let bytes = session.encode().expect("the session encodes");
     let decoded = SavedSession::decode(&bytes).expect("the session decodes");
@@ -316,6 +322,7 @@ villager = 1
         tick: world1.tick(),
         world: world1.state(&pack).expect("the world writes itself down"),
         runner: Some(runner1.checkpoint()),
+        bare: false,
     };
     let decoded = SavedSession::decode(&session.encode().expect("the session encodes"))
         .expect("the session decodes");

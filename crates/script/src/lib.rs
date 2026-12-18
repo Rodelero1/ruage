@@ -320,6 +320,13 @@ pub struct SavedSession {
     pub world: Vec<u8>,
     /// The runner's resumable state, or `None` for a bare world-only file.
     pub runner: Option<RunnerCheckpoint>,
+    /// Whether these bytes arrived bare (no magic), as opposed to as an
+    /// envelope that happens to carry no runner. Not serialised: `decode`
+    /// sets it from the form the bytes actually took, so a consumer can tell
+    /// "envelope tick 0" from "no envelope tick was ever written" instead of
+    /// guessing from `runner.is_some()`.
+    #[serde(skip)]
+    pub bare: bool,
 }
 
 impl SavedSession {
@@ -371,6 +378,7 @@ impl SavedSession {
                 tick: 0,
                 world: bytes.to_vec(),
                 runner: None,
+                bare: true,
             });
         };
         let session: SavedSession = rmp_serde::from_slice(payload)

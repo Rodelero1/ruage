@@ -61,7 +61,18 @@ the file but only restored when a matching `--script` is named, and the mode
 says so on stderr.
 
 OCR disposition: in-loop workspace OCR waived by evidence (known untracked
-`AoE2DE/` traversal timeout; `ocr_health` OK, preview only). Commit-scope OCR
-over this landing commit follows the push and is recorded at landing amend.
+`AoE2DE/` traversal timeout; `ocr_health` OK, preview only). Commit-scope OCR over
+`f264a0b` completed with 4 findings, all verified and fixed in a follow-up commit:
+**(medium)** the usage note inaccurately claimed only `--config`/`--state-in`/
+`--ticks` are read (this slice's own landing edit) — `--script`, `--report`,
+`--dump`, `--state-out` still apply, and the text now says so;
+**(medium)** seeding table flags (`--combat`, `--overrides`, …) were accepted
+and silently ignored — they now refuse by name in `--state-in` mode, matching
+this runner's no-silent-difference rule, pinned by test; **(low)** the
+checkpoint-restore error lacked the `state {path}:` prefix its siblings carry —
+prefixed; **(low)** the envelope-tick check keyed on `runner.is_some()`, letting
+a runnerless envelope skip it — `SavedSession` now records the decoded form
+(`bare`, unserialised) and the check keys on that. Suites after the fixes:
+view+script+harness 182 passed / 0 failed / 2 ignored.
 Own errors: none new on this slice beyond the lows taken above; the T1
 full-tables divergence was the builder's catch, correctly fixed test-side.

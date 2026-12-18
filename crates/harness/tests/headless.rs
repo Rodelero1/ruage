@@ -374,6 +374,7 @@ fn write_envelope(tag: &str, world: &World, runner: &Runner, pack: &ContentPack)
         tick: world.tick(),
         world: world.state(pack).expect("the world writes itself down"),
         runner: Some(runner.checkpoint()),
+        bare: false,
     };
     let path = temp_path(tag, "state");
     std::fs::write(&path, session.encode().expect("the session encodes"))
@@ -587,6 +588,28 @@ fn state_in_refusals_name_what_is_missing() {
     assert!(
         stderr.contains("--config"),
         "the refusal must name --config:\n{stderr}"
+    );
+
+    // A seeding flag beside --state-in: refused by name, never silently dropped -
+    // the loaded world plays the pack's tables, not the named file's.
+    let out = run_output(&[
+        "--config",
+        &sim_path(),
+        "--state-in",
+        &missing.display().to_string(),
+        "--ticks",
+        "10",
+        "--combat",
+        "config/combat.toml",
+    ]);
+    assert!(
+        !out.status.success(),
+        "a seeding flag with --state-in must fail"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("--combat") && stderr.contains("cannot be combined with --state-in"),
+        "the refusal must name the flag and the combination:\n{stderr}"
     );
 
     // --state-in without --ticks: refused even though the state loads.

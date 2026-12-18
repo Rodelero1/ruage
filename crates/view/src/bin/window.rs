@@ -717,6 +717,7 @@ impl App {
             tick,
             world: bytes,
             runner: Some(runner.checkpoint()),
+            bare: false,
         };
         let encoded = match session.encode() {
             Ok(encoded) => encoded,
