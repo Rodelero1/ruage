@@ -51,7 +51,7 @@ fn encode_then_decode_round_trips_every_field() {
         .position(|window| window == key)
         .expect("the world key is in the payload");
     assert!(
-        matches!(payload[at + key.len()], 0xc4 | 0xc5 | 0xc6),
+        matches!(payload[at + key.len()], 0xc4..=0xc6),
         "world must encode as msgpack bin, got byte {:#04x} after its key",
         payload[at + key.len()]
     );
