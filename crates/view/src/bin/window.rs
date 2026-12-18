@@ -89,9 +89,12 @@ fn save_file() -> PathBuf {
 /// replaced atomically, so a crash mid-write leaves the previous save, never
 /// a torn one.
 fn save_tmp_for(slot: &Path) -> PathBuf {
-    // Derived from the slot's own name (`save.state` -> `save.state.tmp`), so any
-    // slot keeps its own beside-it tmp instead of sharing one literal name.
-    slot.with_extension("state.tmp")
+    // Appended to the slot's own full name (`save.state` -> `save.state.tmp`), so any
+    // slot keeps its own beside-it tmp: `with_extension` would replace rather than
+    // append, collapsing slots that differ only in extension onto one tmp name.
+    let mut tmp = slot.as_os_str().to_os_string();
+    tmp.push(".tmp");
+    PathBuf::from(tmp)
 }
 
 /// The content pack as it stood at launch, for the save slot's drift check
@@ -1471,17 +1474,22 @@ mod tests {
         }
 
         fn sweep(&self) {
+            // **Guard first, delete second**: the assert must precede every removal,
+            // or a future caller passing a real slot loses the save before the panic.
+            // Strictly *under* the temp root, never the root itself.
+            if let Some(dir) = self.path.parent() {
+                let temp = std::env::temp_dir();
+                assert!(
+                    dir.starts_with(&temp) && dir != temp,
+                    "SlotCleanup must only sweep a directory under the temp root, got {}",
+                    dir.display()
+                );
+            }
             let _ = std::fs::remove_file(&self.path);
             let _ = std::fs::remove_file(&self.tmp);
             // The test owns its whole temp directory, so taking it recursively
-            // cannot touch a developer's real slot across the tree - and the
-            // assert keeps that true by construction for any future caller.
+            // cannot touch a developer's real slot across the tree.
             if let Some(dir) = self.path.parent() {
-                assert!(
-                    dir.starts_with(std::env::temp_dir()),
-                    "SlotCleanup must only sweep a temp directory, got {}",
-                    dir.display()
-                );
                 let _ = std::fs::remove_dir_all(dir);
             }
         }
