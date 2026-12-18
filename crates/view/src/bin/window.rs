@@ -89,7 +89,9 @@ fn save_file() -> PathBuf {
 /// replaced atomically, so a crash mid-write leaves the previous save, never
 /// a torn one.
 fn save_tmp_for(slot: &Path) -> PathBuf {
-    slot.with_file_name("save.state.tmp")
+    // Derived from the slot's own name (`save.state` -> `save.state.tmp`), so any
+    // slot keeps its own beside-it tmp instead of sharing one literal name.
+    slot.with_extension("state.tmp")
 }
 
 /// The content pack as it stood at launch, for the save slot's drift check
@@ -1450,8 +1452,8 @@ mod tests {
             .unwrap_or_default()
     }
 
-    /// Removes the save slot when the test ends - by passing or by panicking -
-    /// so a failed run leaves no `saves/` debris in the tree. Construction
+    /// Removes the test's temp slot when the test ends - by passing or by
+    /// panicking - so a failed run leaves no temp debris behind. Construction
     /// sweeps first, so debris from an interrupted earlier run goes too.
     struct SlotCleanup {
         path: PathBuf,
@@ -1472,8 +1474,14 @@ mod tests {
             let _ = std::fs::remove_file(&self.path);
             let _ = std::fs::remove_file(&self.tmp);
             // The test owns its whole temp directory, so taking it recursively
-            // cannot touch a developer's real slot across the tree.
+            // cannot touch a developer's real slot across the tree - and the
+            // assert keeps that true by construction for any future caller.
             if let Some(dir) = self.path.parent() {
+                assert!(
+                    dir.starts_with(std::env::temp_dir()),
+                    "SlotCleanup must only sweep a temp directory, got {}",
+                    dir.display()
+                );
                 let _ = std::fs::remove_dir_all(dir);
             }
         }
@@ -1486,7 +1494,7 @@ mod tests {
     }
 
     /// **The window's save/load, end to end, headless.** One sequential pass over
-    /// the one slot (the path is fixed, so parallel passes would race):
+    /// the one (temp) slot:
     /// refused-with-nothing, save, step away, load back to the saved tick and
     /// hash, then each refusal - a bare world file, a corrupt envelope, a
     /// missing file - leaving the match it refused to replace (tick, hash,

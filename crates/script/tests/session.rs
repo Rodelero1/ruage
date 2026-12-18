@@ -41,6 +41,20 @@ fn encode_then_decode_round_trips_every_field() {
     };
 
     let bytes = session.encode().expect("a session encodes");
+    // The world field rides MessagePack `bin` (0xc4/0xc5/0xc6), not a seq of
+    // integers: dropping the `serde_bytes` attribute would silently restore
+    // the ~1.5x array encoding while every round-trip still passed.
+    let payload = bytes.strip_prefix(MAGIC).expect("the magic heads it");
+    let key: &[u8] = b"\xa5world";
+    let at = payload
+        .windows(key.len())
+        .position(|window| window == key)
+        .expect("the world key is in the payload");
+    assert!(
+        matches!(payload[at + key.len()], 0xc4 | 0xc5 | 0xc6),
+        "world must encode as msgpack bin, got byte {:#04x} after its key",
+        payload[at + key.len()]
+    );
     let decoded = SavedSession::decode(&bytes).expect("an encoded session decodes");
 
     assert_eq!(decoded, session);
