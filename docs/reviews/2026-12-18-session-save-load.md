@@ -76,7 +76,11 @@ failed write/rename left the tmp file — both error paths sweep it; **(low)** t
 pre-commit hook did not refuse `saves/` paths — `(^|/)saves/` added beside the
 data extensions; **(low)** path assertions assumed `/` separators — they now
 compare against the slot path's own rendering. Suites after the fixes:
-view+script+harness 182 passed / 0 failed / 2 ignored.
+view+script+harness 182 passed / 0 failed / 2 ignored. Second OCR pass over
+that fix commit found 4 further lows (hook matching the slot filename anywhere,
+tmp name derived by replacing the slot's extension, sweep assert ordered after
+its deletions, bin encoding unpinned) — all fixed; third pass over the second
+fix commit: **0 findings**.
 Own errors: the first build spec's decode design (typed-decode-or-bare) and its
 "editing the pack must refuse" comment both asserted invariants the code did
 not enforce — the reviewer's scratch mutations were the evidence; the vacuous
