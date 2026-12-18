@@ -971,12 +971,13 @@ pub fn draw_card(
     }
 }
 
-/// The menu's three rows - resume, restart, quit - as `(x, y, w, h)` rectangles, centred in the play area.
+/// The menu's four rows - resume, unit ids, restart, quit - as `(x, y, w, h)` rectangles, centred in the play area.
 ///
 /// A menu needs words, and the font only grew letters after the HUD needed names; this is the second customer for them.
+/// The width covers the longest label the row can carry, "UNIT IDS OFF", so toggling never resizes the menu.
 #[must_use]
-pub fn menu_rows(frame_width: u32, frame_height: u32) -> [(i32, i32, u32, u32); 3] {
-    const LABELS: [&str; 3] = ["RESUME", "RESTART", "QUIT"];
+pub fn menu_rows(frame_width: u32, frame_height: u32) -> [(i32, i32, u32, u32); 4] {
+    const LABELS: [&str; 4] = ["RESUME", "UNIT IDS OFF", "RESTART", "QUIT"];
     let widest = LABELS
         .iter()
         .map(|label| crate::font::text_width(label, 2))
@@ -985,7 +986,7 @@ pub fn menu_rows(frame_width: u32, frame_height: u32) -> [(i32, i32, u32, u32); 
     let width = (widest as u32).saturating_add(32);
     let height = 24;
     let gap = 8;
-    let total = 3 * height + 2 * gap;
+    let total = 4 * height + 3 * gap;
     let top = (frame_height.saturating_sub(total)) / 2;
     let left = (frame_width.saturating_sub(width)) / 2;
     std::array::from_fn(|index| {
@@ -1008,8 +1009,16 @@ pub fn menu_at(pixel: (i32, i32), frame_width: u32, frame_height: u32) -> Option
         })
 }
 
-/// Draw the menu over whatever is on the screen: a dim wash over the playfield, then the three rows, the chosen one lit.
-pub fn draw_menu(frame: &mut Frame, frame_width: u32, frame_height: u32, chosen: Option<usize>) {
+/// Draw the menu over whatever is on the screen: a dim wash over the playfield, then the four rows, the chosen one lit.
+///
+/// `show_ids` is the permanent inspect aid's state (register in `docs/next-step.md`): row 1 says which way it is set.
+pub fn draw_menu(
+    frame: &mut Frame,
+    frame_width: u32,
+    frame_height: u32,
+    chosen: Option<usize>,
+    show_ids: bool,
+) {
     // The wash: a dark screen, translucent enough that the match can be glimpsed behind it. `put` rather than `fill_rect`
     // because a wash has to *mix* with what is there; the frame is ours to darken in place.
     for y in 0..frame.height {
@@ -1024,7 +1033,12 @@ pub fn draw_menu(frame: &mut Frame, frame_width: u32, frame_height: u32, chosen:
             frame.put(x as i32, y as i32, dim);
         }
     }
-    let labels = ["RESUME", "RESTART", "QUIT"];
+    let ids_label = if show_ids {
+        "UNIT IDS ON"
+    } else {
+        "UNIT IDS OFF"
+    };
+    let labels = ["RESUME", ids_label, "RESTART", "QUIT"];
     for (index, (x, y, w, h)) in menu_rows(frame_width, frame_height).iter().enumerate() {
         let colour = if Some(index) == chosen {
             palette::MENU_ROW

@@ -77,6 +77,7 @@ fn ring_width(snapshot: &Snapshot, at: (f32, f32)) -> u32 {
         &Highlights {
             selected: &selected,
             order: None,
+            show_ids: false,
         },
     );
     let centre = camera.project(at);
@@ -159,6 +160,7 @@ fn the_ring_is_a_curve_and_not_four_straight_edges() {
         &Highlights {
             selected: &[1],
             order: None,
+            show_ids: false,
         },
     );
     // Halfway down the ellipse: dy = semi_h / 2. The outline there sits at sqrt(1 - 0.25) = 0.866 of the half-width.
@@ -191,6 +193,7 @@ fn an_unselected_unit_wears_none() {
         &Highlights {
             selected: &[],
             order: None,
+            show_ids: false,
         },
     );
     let centre = camera.project((10.0 - 0.5, 10.0 - 0.5));

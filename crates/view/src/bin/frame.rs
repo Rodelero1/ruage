@@ -17,8 +17,13 @@ use ruage_view::{Camera, Highlights, Snapshot, render_with};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // **Permanent inspect aid** (register in `docs/next-step.md`): `--show-ids` turns the unit-id overlay
+    // on for this diagnostic frame. The window toggles it with `I`; this binary has no keyboard, so the
+    // flag is its only way in. It is stripped before every positional read below, wherever it was written.
+    let show_ids = args.iter().any(|a| a == "--show-ids");
+    let args: Vec<String> = args.into_iter().filter(|arg| arg != "--show-ids").collect();
     if args.len() < 3 {
-        eprintln!("usage: frame <config-dir> <ticks> <out.ppm> [player]");
+        eprintln!("usage: frame <config-dir> <ticks> <out.ppm> [player] [--show-ids]");
         return ExitCode::from(2);
     }
     let config = PathBuf::from(&args[0]);
@@ -233,6 +238,7 @@ fn main() -> ExitCode {
         &Highlights {
             selected: &selected,
             order: None,
+            show_ids,
         },
     );
     // The HUD goes in the diagnostic picture too: a step that draws numbers has to be looked at, not only asserted on.
@@ -282,7 +288,7 @@ fn main() -> ExitCode {
     }
     if args.get(4).is_some_and(|arg| arg == "menu") {
         let (width, height) = (frame.width, frame.height);
-        ui::draw_menu(&mut frame, width, height, Some(0));
+        ui::draw_menu(&mut frame, width, height, Some(0), show_ids);
     }
     if let Err(err) = std::fs::write(&out, frame.to_ppm()) {
         eprintln!("write {}: {err}", out.display());

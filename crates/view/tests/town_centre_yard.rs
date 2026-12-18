@@ -154,6 +154,7 @@ fn the_selection_outline_sits_outside_the_walls() {
         &Highlights {
             selected: &selected,
             order: None,
+            show_ids: false,
         },
         &solids_of(&world, &snapshot),
     );

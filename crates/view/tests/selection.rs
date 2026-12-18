@@ -89,6 +89,7 @@ fn a_selected_unit_is_ringed_and_an_unselected_one_is_not() {
         &Highlights {
             selected: &[1],
             order: None,
+            show_ids: false,
         },
     );
     assert!(
@@ -129,6 +130,7 @@ fn a_health_bar_shows_the_fraction_it_is_given() {
     let highlights = Highlights {
         selected: &[1],
         order: None,
+        show_ids: false,
     };
 
     let full_frame = render_with(&full, &camera, &highlights);
@@ -174,6 +176,7 @@ fn an_order_marker_appears_where_the_order_went() {
         &Highlights {
             selected: &[],
             order: Some(at),
+            show_ids: false,
         },
     );
     assert!(

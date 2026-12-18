@@ -63,6 +63,7 @@ fn the_ring_sits_round_the_feet_not_under_them() {
     let highlights = Highlights {
         selected: &selected,
         order: None,
+        show_ids: false,
     };
     let frame = render_with_solids_and(&snapshot, &camera, &highlights, &solids);
 

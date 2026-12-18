@@ -1479,6 +1479,11 @@ pub fn render_with_solids(snapshot: &Snapshot, camera: &Camera, solids: &Solids)
 pub struct Highlights<'a> {
     pub selected: &'a [u32],
     pub order: Option<(f32, f32)>,
+    /// **Permanent inspect aid**: when true, each visible unit's raw id is drawn above its body, so a report
+    /// like "villager 21 behaves this way" can be checked against the picture. Registered as a permanent
+    /// inspect aid in `docs/next-step.md` ("permanent inspect aids + session save"); default off must stay
+    /// pixel-identical to no highlights.
+    pub show_ids: bool,
 }
 
 /// Draw a snapshot and the player's marks over it: a ring around every selected thing (its footprint for a building),
@@ -1565,7 +1570,7 @@ pub fn draw_highlights(
         // **Above the head, not above the feet** (D178): a unit's body now rises its full height from the point it stands on, so the
         // bar clears the body's own top row rather than the ring's radius.
         let bar_y = if entity.kind == EntityKind::Unit {
-            centre.1 - 2 * (rx * 0.20).max(2.0) as i32 - 9
+            centre.1 - 2 * body_half(camera) - 9
         } else {
             centre.1 - half.1 as i32 - 9
         };
@@ -1576,6 +1581,32 @@ pub fn draw_highlights(
         frame.fill_rect(bar_x, bar_y, bar_width, 3, palette::HP_RED);
         if filled > 0 {
             frame.fill_rect(bar_x, bar_y, filled, 3, palette::HP_GREEN);
+        }
+    }
+    // **Permanent inspect aid** (register in `docs/next-step.md`): the raw id above each visible unit, so a
+    // report naming a villager can be found in the picture. Off by default and pixel-identical then.
+    if highlights.show_ids {
+        for entity in &snapshot.entities {
+            if entity.kind != EntityKind::Unit {
+                continue;
+            }
+            // The same anchor the health bar uses, or the label would name a different head than the bar does.
+            let centre = camera.project(drawn_at(entity.position));
+            let bar_y = centre.1 - 2 * body_half(camera) - 9;
+            let label = entity.id.to_string();
+            let label_width = font::text_width(&label, 1);
+            let label_x = centre.0 - label_width / 2;
+            let label_y = bar_y - font::HEIGHT - 2;
+            // A dark backing like the health bar's border, or light text on light grass is unreadable.
+            // `fill_rect`/`draw_text` clip off-screen, so a unit at the view's edge needs no special case.
+            frame.fill_rect(
+                label_x - 1,
+                label_y - 1,
+                label_width + 2,
+                font::HEIGHT + 2,
+                palette::HUD_BAR,
+            );
+            frame.draw_text(label_x, label_y, &label, 1, palette::HUD_TEXT);
         }
     }
     if let Some(at) = highlights.order {

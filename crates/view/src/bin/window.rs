@@ -127,6 +127,9 @@ struct App {
     bar_hover: Option<usize>,
     /// Paused freezes the accumulator rather than the loop: the window keeps drawing, the match stops.
     paused: bool,
+    /// **Permanent inspect aid** (register in `docs/next-step.md`): whether each unit's raw id is drawn
+    /// above its body. Toggled by `I` and by menu row 1; passed through to `Highlights` and `draw_menu`.
+    show_ids: bool,
     /// The window's pace (1x, 1.5x, 2x, 3x, 5x). **Presentation only**: the simulation is fixed-rate (D16), so a speed
     /// change is how many ticks this window runs per interval and nothing in the match knows. A change is allowed
     /// mid-match and is logged here, not recorded in the simulation - a replay is a tick stream.
@@ -172,6 +175,7 @@ impl App {
             card_hover: None,
             bar_hover: None,
             paused: false,
+            show_ids: false,
             pace: Pace::new(Speed::One),
             cursor: (0, 0),
             placement: None,
@@ -201,8 +205,11 @@ impl App {
                             self.menu_open = false;
                             self.menu_hover = None;
                         }
-                        Some(1) => self.restart(),
-                        Some(2) => std::process::exit(0),
+                        // **Permanent inspect aid** (register in `docs/next-step.md`): row 1 toggles ids
+                        // and stays open, so the label beside it can be seen to change.
+                        Some(1) => self.toggle_show_ids(),
+                        Some(2) => self.restart(),
+                        Some(3) => std::process::exit(0),
                         _ => {}
                     }
                     return;
@@ -542,6 +549,20 @@ impl App {
         }
     }
 
+    /// **Permanent inspect aid** (register in `docs/next-step.md`): flip the unit-id overlay and say so in
+    /// the HUD. One helper for the `I` key and menu row 1, so the notice cannot disagree with the state.
+    fn toggle_show_ids(&mut self) {
+        self.show_ids = !self.show_ids;
+        self.notice = Some((
+            if self.show_ids {
+                "unit ids on".to_owned()
+            } else {
+                "unit ids off".to_owned()
+            },
+            self.ticks,
+        ));
+    }
+
     /// How long a refusal stays on the panel: three seconds at the world's own tick rate.
     fn notice_ticks(&self) -> u64 {
         u64::from(
@@ -616,6 +637,8 @@ impl App {
             .filter(|(_, at)| self.ticks.saturating_sub(*at) < notice_ticks)
             .map(|(text, _)| text.clone());
         let (menu_open, menu_hover) = (self.menu_open, self.menu_hover);
+        // **Permanent inspect aid** state for the menu row (register in `docs/next-step.md`).
+        let show_ids = self.show_ids;
         // **The help line**: what the pointer is over, in words the interface already has - a button's name and price, or
         // why it would be refused. openaok's `SetWorldHint`, and the cheapest teaching device in the interface.
         let help = self.card_hover.and_then(|index| {
@@ -695,6 +718,8 @@ impl App {
             &Highlights {
                 selected: &selected,
                 order: self.order,
+                // **Permanent inspect aid** pass-through (register in `docs/next-step.md`).
+                show_ids: self.show_ids,
             },
             &solids,
         );
@@ -746,7 +771,7 @@ impl App {
             ui::draw_card(&mut frame, &buttons, width, height, self.card_hover);
         }
         if menu_open {
-            ui::draw_menu(&mut frame, width, height, menu_hover);
+            ui::draw_menu(&mut frame, width, height, menu_hover, show_ids);
         }
         // `softbuffer` wants non-zero dimensions; a minimised window has none, and drawing nothing is correct there.
         let (Some(w), Some(h)) = (
@@ -876,12 +901,21 @@ impl ApplicationHandler for App {
                     // logged here: it is how fast this window watches, not something the match contains.
                     Key::Character(ref key) => {
                         // With the menu open the keys are the menu's: R restarts, Q quits, Escape (above) resumes.
+                        // **Permanent inspect aid** (register in `docs/next-step.md`): `I` toggles the unit-id
+                        // overlay here too, and stays in the menu so the row's label can be seen to change.
                         if self.menu_open {
                             match key.as_str() {
                                 "r" | "R" => self.restart(),
                                 "q" | "Q" => event_loop.exit(),
+                                "i" | "I" => self.toggle_show_ids(),
                                 _ => {}
                             }
+                            return;
+                        }
+                        // **Permanent inspect aid** (register in `docs/next-step.md`): `I` toggles the
+                        // unit-id overlay and says so in the HUD notice.
+                        if key.as_str().eq_ignore_ascii_case("i") {
+                            self.toggle_show_ids();
                             return;
                         }
                         // **B places a wall** (D156): provisional until the villager's build card exists, and the notice says
