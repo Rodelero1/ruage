@@ -33,13 +33,14 @@ const USAGE: &str = "usage: ruage-headless --config <sim.toml> --map <map.toml> 
                      --economy <economy.toml> --units <units.toml> \
                      --resources <resources.toml> \
                      [--combat <combat.toml>] [--civs <civs.toml>] \
-                     [--overrides <overrides.toml>] \
-                     [--script <scenario.toml>] [--ticks <n>] [--report <seconds>] \
-                     [--dump <entities.csv>] [--state-in <state>] --seed <u64>.\n\
+                     [--overrides <overrides.toml>] [--techs <techs.toml>] \
+                     [--effects <effects.toml>] [--script <scenario.toml>] \
+                     [--ticks <n>] [--report <seconds>] [--dump <entities.csv>] \
+                     [--state-in <state>] [--state-out <state>] --seed <u64>.\n\
                       With --state-in, --map/--economy/--units/--resources/--combat/\n\
                       --techs/--effects/--civs/--overrides/--seed cannot be combined with it\n\
-                      (the loaded world carries the pack's tables); --script, --report,\n\
-                      --dump and --state-out still apply.";
+                      (the loaded world carries the pack's tables); --ticks is required\n\
+                      and --script, --report, --dump and --state-out still apply.";
 
 const KNOWN: [&str; 18] = [
     "--config",

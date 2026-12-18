@@ -677,6 +677,51 @@ fn an_envelope_under_a_changed_scenario_refuses_on_fingerprint() {
         stderr.contains("fingerprint"),
         "the refusal must be the fingerprint mismatch:\n{stderr}"
     );
+    assert!(
+        stderr.contains(&envelope.display().to_string()),
+        "the refusal must name the state file it refused:\n{stderr}"
+    );
     let _ = std::fs::remove_file(&envelope);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A runnerless envelope still carries a tick claim, and a wrong one means the
+/// envelope and its payload were not written together - refused as corrupt even
+/// though no checkpoint is involved. (The bare split-run test is the negative
+/// control: bare bytes name no tick and are accepted at any world tick.)
+#[test]
+fn a_runnerless_envelope_with_a_wrong_tick_is_refused_as_corrupt() {
+    if !have_units() {
+        return;
+    }
+    let (world, _runner, pack) = seeded_world_and_runner();
+    let session = SavedSession {
+        version: SAVED_SESSION_VERSION,
+        tick: world.tick() + 999,
+        world: world.state(&pack).expect("the world writes itself down"),
+        runner: None,
+        bare: false,
+    };
+    let path = temp_path("runnerless-tick", "state");
+    std::fs::write(&path, session.encode().expect("the session encodes"))
+        .expect("the runnerless envelope writes");
+
+    let out = run_output(&[
+        "--config",
+        &sim_path(),
+        "--state-in",
+        &path.display().to_string(),
+        "--ticks",
+        "10",
+    ]);
+    assert!(
+        !out.status.success(),
+        "a runnerless envelope with a wrong tick must refuse"
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("corrupt envelope") && stderr.contains(&path.display().to_string()),
+        "the refusal must call it corrupt and name the file:\n{stderr}"
+    );
+    let _ = std::fs::remove_file(&path);
 }
