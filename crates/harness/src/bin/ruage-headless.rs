@@ -26,7 +26,7 @@ use ruage_data::{
     load_civs_file, load_combat_file, load_economy_file, load_effects_file, load_map_file,
     load_overrides_file, load_resources_file, load_sim_file, load_techs_file, load_units_file,
 };
-use ruage_script::{Outcome, Runner, describe, load_scenario_file};
+use ruage_script::{Outcome, Runner, SavedSession, describe, load_scenario_file};
 use ruage_sim::World;
 
 const USAGE: &str = "usage: ruage-headless --config <sim.toml> --map <map.toml> \
@@ -35,9 +35,11 @@ const USAGE: &str = "usage: ruage-headless --config <sim.toml> --map <map.toml> 
                      [--combat <combat.toml>] [--civs <civs.toml>] \
                      [--overrides <overrides.toml>] \
                      [--script <scenario.toml>] [--ticks <n>] [--report <seconds>] \
-                     [--dump <entities.csv>] --seed <u64>";
+                     [--dump <entities.csv>] [--state-in <state>] --seed <u64>.\n\
+                      With --state-in, only --config, --state-in and --ticks are read;\n\
+                      the seeding flags above are ignored in that mode.";
 
-const KNOWN: [&str; 17] = [
+const KNOWN: [&str; 18] = [
     "--config",
     "--map",
     "--economy",
@@ -54,6 +56,7 @@ const KNOWN: [&str; 17] = [
     "--report",
     "--dump",
     "--state-out",
+    "--state-in",
     "--help",
 ];
 
@@ -113,108 +116,122 @@ where
 fn run(args: &[String]) -> Result<(), String> {
     let parsed = parse(args)?;
 
-    let settings =
-        load_sim_file(Path::new(required(&parsed, "--config")?)).map_err(|err| format!("{err}"))?;
-    // The pack first: the map names its resources, and only the pack knows their columns.
-    let resources = load_resources_file(Path::new(required(&parsed, "--resources")?))
-        .map_err(|err| format!("{err}"))?;
-    let map = load_map_file(Path::new(required(&parsed, "--map")?), &resources)
-        .map_err(|err| format!("{err}"))?;
-    let economy = load_economy_file(Path::new(required(&parsed, "--economy")?))
-        .map_err(|err| format!("{err}"))?;
-    let mut units = load_units_file(Path::new(required(&parsed, "--units")?))
-        .map_err(|err| format!("{err}"))?;
-    // Hand-written overrides, if the run was given them. Every value replaced is printed with its old
-    // and new form: an override nobody can see is indistinguishable from a bug (D45).
-    if let Some(path) = parsed.get("--overrides") {
-        let overrides = load_overrides_file(Path::new(path)).map_err(|err| format!("{err}"))?;
-        for line in overrides
-            .apply_units(&mut units)
-            .map_err(|err| format!("{err}"))?
-        {
-            eprintln!("override {line}");
-        }
-    }
-    let seed: u64 = number(&parsed, "--seed")?;
-
-    // The scenario is read **before** the world is seeded: it carries the AI's villager shares (D94), and those apply to
-    // the world the match is played in.
-    let scenario = match parsed.get("--script") {
-        Some(path) => Some(load_scenario_file(Path::new(path)).map_err(|err| err.to_string())?),
-        None => None,
-    };
-
-    let mut world = World::new(&settings, seed).map_err(|err| format!("{err}"))?;
-    world
-        .seed_from(&map, &economy, &units)
-        .map_err(|err| format!("{err}"))?;
-    // **A mismatch is an error, not a panic** (D128): every other load in this runner propagates, and a runner that dies on a
-    // pack it could have explained is a runner that hides the reason.
-    world
-        .load_resources(&resources)
-        .map_err(|err| format!("{err}"))?;
-    // The share table is behaviour and travels with the personality (D94). A run with no scenario has no AI, and so
-    // installs no shares - rather than reading a table from a file nothing consumes.
-    if let Some(scenario) = &scenario {
-        world.apply_policy(&scenario.policy);
-    }
-    if let Some(path) = parsed.get("--combat") {
-        let combat = load_combat_file(Path::new(path)).map_err(|err| format!("{err}"))?;
-        world.load_combat(&combat);
-    }
-    // Research is optional like combat: a run that never researches does not need the tables, and a
-    // run that does gets a refusal rather than a guess.
-    match (parsed.get("--techs"), parsed.get("--effects")) {
-        (Some(techs), Some(effects)) => {
-            let techs = load_techs_file(Path::new(techs)).map_err(|err| format!("{err}"))?;
-            let effects = load_effects_file(Path::new(effects)).map_err(|err| format!("{err}"))?;
-            world
-                .load_research(&techs, &effects)
+    // `--state-in` branches before any seeding input is required: a saved world already carries
+    // its map, economy and tables, so the mode needs only `--config` (whose directory names the
+    // pack), the state file and `--ticks`. Both branches hand one `(world, runner, ticks)` to
+    // the shared tail below, so reporting, `--dump`, `--state-out` and the final hash line are
+    // the same code on a seeded world and on a loaded one.
+    let (mut world, mut runner, ticks) = match parsed.get("--state-in") {
+        Some(state_path) => load_saved_world(&parsed, state_path)?,
+        None => {
+            let settings = load_sim_file(Path::new(required(&parsed, "--config")?))
                 .map_err(|err| format!("{err}"))?;
-        }
-        (None, None) => {}
-        // **Half a table is not a table** (second review [112]): `if let (Some, Some)` let a run name one file and skip
-        // research entirely, so the match looked researched and was not - a silent difference in behaviour for a typo.
-        // Naming the missing flag is the whole fix; guessing the other file would be worse than refusing.
-        (Some(_), None) => {
-            return Err(
+            // The pack first: the map names its resources, and only the pack knows their columns.
+            let resources = load_resources_file(Path::new(required(&parsed, "--resources")?))
+                .map_err(|err| format!("{err}"))?;
+            let map = load_map_file(Path::new(required(&parsed, "--map")?), &resources)
+                .map_err(|err| format!("{err}"))?;
+            let economy = load_economy_file(Path::new(required(&parsed, "--economy")?))
+                .map_err(|err| format!("{err}"))?;
+            let mut units = load_units_file(Path::new(required(&parsed, "--units")?))
+                .map_err(|err| format!("{err}"))?;
+            // Hand-written overrides, if the run was given them. Every value replaced is printed with its old
+            // and new form: an override nobody can see is indistinguishable from a bug (D45).
+            if let Some(path) = parsed.get("--overrides") {
+                let overrides =
+                    load_overrides_file(Path::new(path)).map_err(|err| format!("{err}"))?;
+                for line in overrides
+                    .apply_units(&mut units)
+                    .map_err(|err| format!("{err}"))?
+                {
+                    eprintln!("override {line}");
+                }
+            }
+            let seed: u64 = number(&parsed, "--seed")?;
+
+            // The scenario is read **before** the world is seeded: it carries the AI's villager shares (D94), and those apply to
+            // the world the match is played in.
+            let scenario = match parsed.get("--script") {
+                Some(path) => {
+                    Some(load_scenario_file(Path::new(path)).map_err(|err| err.to_string())?)
+                }
+                None => None,
+            };
+
+            let mut world = World::new(&settings, seed).map_err(|err| format!("{err}"))?;
+            world
+                .seed_from(&map, &economy, &units)
+                .map_err(|err| format!("{err}"))?;
+            // **A mismatch is an error, not a panic** (D128): every other load in this runner propagates, and a runner that dies on a
+            // pack it could have explained is a runner that hides the reason.
+            world
+                .load_resources(&resources)
+                .map_err(|err| format!("{err}"))?;
+            // The share table is behaviour and travels with the personality (D94). A run with no scenario has no AI, and so
+            // installs no shares - rather than reading a table from a file nothing consumes.
+            if let Some(scenario) = &scenario {
+                world.apply_policy(&scenario.policy);
+            }
+            if let Some(path) = parsed.get("--combat") {
+                let combat = load_combat_file(Path::new(path)).map_err(|err| format!("{err}"))?;
+                world.load_combat(&combat);
+            }
+            // Research is optional like combat: a run that never researches does not need the tables, and a
+            // run that does gets a refusal rather than a guess.
+            match (parsed.get("--techs"), parsed.get("--effects")) {
+                (Some(techs), Some(effects)) => {
+                    let techs =
+                        load_techs_file(Path::new(techs)).map_err(|err| format!("{err}"))?;
+                    let effects =
+                        load_effects_file(Path::new(effects)).map_err(|err| format!("{err}"))?;
+                    world
+                        .load_research(&techs, &effects)
+                        .map_err(|err| format!("{err}"))?;
+                }
+                (None, None) => {}
+                // **Half a table is not a table** (second review [112]): `if let (Some, Some)` let a run name one file and skip
+                // research entirely, so the match looked researched and was not - a silent difference in behaviour for a typo.
+                // Naming the missing flag is the whole fix; guessing the other file would be worse than refusing.
+                (Some(_), None) => {
+                    return Err(
                 "--techs needs --effects: research is a tech table plus the effects it applies, and a run with one of \
                  them used to skip research without saying so"
                     .to_owned(),
             );
-        }
-        (None, Some(_)) => {
-            return Err(
+                }
+                (None, Some(_)) => {
+                    return Err(
                 "--effects needs --techs: research is a tech table plus the effects it applies, and a run with one of \
                  them used to skip research without saying so"
                     .to_owned(),
             );
-        }
-    }
-    // The civ table is what turns content's civ name into restrictions, so it is optional in the same
-    // way: a run that names a civ but supplies no table is refused rather than played unrestricted.
-    if let Some(path) = parsed.get("--civs") {
-        let civs = load_civs_file(Path::new(path)).map_err(|err| format!("{err}"))?;
-        world.load_civs(&civs).map_err(|err| format!("{err}"))?;
-    }
+                }
+            }
+            // The civ table is what turns content's civ name into restrictions, so it is optional in the same
+            // way: a run that names a civ but supplies no table is refused rather than played unrestricted.
+            if let Some(path) = parsed.get("--civs") {
+                let civs = load_civs_file(Path::new(path)).map_err(|err| format!("{err}"))?;
+                world.load_civs(&civs).map_err(|err| format!("{err}"))?;
+            }
 
-    let mut runner = match &scenario {
-        Some(scenario) => {
             // **One definition of "how long is this match"** (second review [74] [173] [184]): the scenario bounds its own
             // tick count where the rate is known, so a huge duration is refused instead of saturating to `i64::MAX`.
-            let ticks_from_script = scenario.ticks(world.tick_rate_hz())?;
-            let runner = Runner::new(scenario, world.tick_rate_hz())?;
-            Some((runner, ticks_from_script))
-        }
-        None => None,
-    };
+            let mut runner: Option<Runner> = None;
+            let mut ticks_from_script: Option<u64> = None;
+            if let Some(scenario) = &scenario {
+                ticks_from_script = Some(scenario.ticks(world.tick_rate_hz())?);
+                runner = Some(Runner::new(scenario, world.tick_rate_hz())?);
+            }
 
-    let ticks: u64 = match parsed.get("--ticks") {
-        Some(_) => number(&parsed, "--ticks")?,
-        None => match &runner {
-            Some((_, from_script)) => *from_script,
-            None => return Err("--ticks is required when there is no --script".to_owned()),
-        },
+            let ticks: u64 = match parsed.get("--ticks") {
+                Some(_) => number(&parsed, "--ticks")?,
+                None => match ticks_from_script {
+                    Some(from_script) => from_script,
+                    None => return Err("--ticks is required when there is no --script".to_owned()),
+                },
+            };
+            (world, runner, ticks)
+        }
     };
 
     let report_every: Option<u64> = match parsed.get("--report") {
@@ -231,7 +248,7 @@ fn run(args: &[String]) -> Result<(), String> {
     };
 
     for _ in 0..ticks {
-        if let Some((runner, _)) = runner.as_mut() {
+        if let Some(runner) = runner.as_mut() {
             runner.due(&mut world);
         }
         world
@@ -321,7 +338,7 @@ fn run(args: &[String]) -> Result<(), String> {
         }
     }
 
-    if let Some((runner, _)) = runner.as_ref() {
+    if let Some(runner) = runner.as_ref() {
         // Rules are reported separately, and *with their firing counts*: a rule that never fires and a rule that fires
         // and cannot run are different bugs, and the headless used to be silent about both (2026-10-29).
         if runner.fired_times.iter().any(|count| *count > 0) {
@@ -366,6 +383,85 @@ fn run(args: &[String]) -> Result<(), String> {
         world.routes_planned()
     );
     Ok(())
+}
+
+/// Load the world (and, when the envelope carries one and `--script` names
+/// its scenario, the runner) a `--state-in` run continues from.
+///
+/// The pack is loaded from the `--config` file's own directory, exactly as
+/// the `--state-out` tail derives it: a state names the pack it was written
+/// under and a load refuses another. `--ticks` is always required here -
+/// a scenario's duration counts from tick 0, so it cannot bound a
+/// continuation that starts mid-match - and the refusal names the loaded
+/// tick. A bare state plus `--script` is refused rather than played: bare
+/// bytes carry no runner checkpoint, so the script's steps would re-fire
+/// from the top against a mid-match world. An envelope without `--script`
+/// steps the world only, and says so, because the scripted orders due
+/// after the save will not fire.
+fn load_saved_world(
+    parsed: &BTreeMap<&str, &str>,
+    state_path: &str,
+) -> Result<(World, Option<Runner>, u64), String> {
+    let config = parsed.get("--config").copied().ok_or_else(|| {
+        "--state-in needs --config: the pack directory is taken from the config file's directory"
+            .to_owned()
+    })?;
+    let dir = Path::new(config)
+        .parent()
+        .ok_or("--config has no directory")?;
+    let pack = ruage_data::ContentPack::load(dir).map_err(|err| format!("{err}"))?;
+    let bytes = std::fs::read(state_path).map_err(|err| format!("state {state_path}: {err}"))?;
+    let session =
+        SavedSession::decode(&bytes).map_err(|err| format!("state {state_path}: {err}"))?;
+    let world = World::from_state(&pack, &session.world)
+        .map_err(|err| format!("state {state_path}: {err}"))?;
+    // The envelope tick is the writer's claim about this world; a mismatch means the
+    // envelope and its payload were not written together. Bare decodes name tick 0 and
+    // carry no envelope tick to check - the world's own tick is theirs.
+    if session.runner.is_some() && session.tick != world.tick() {
+        return Err(format!(
+            "state {state_path}: corrupt envelope - envelope tick {} but world tick {}",
+            session.tick,
+            world.tick()
+        ));
+    }
+
+    let ticks: u64 = match parsed.get("--ticks") {
+        Some(_) => number(parsed, "--ticks")?,
+        None => {
+            return Err(format!(
+                "--ticks is required with --state-in: the loaded world is at tick {}, so \
+                 the continuation length must be named",
+                world.tick()
+            ));
+        }
+    };
+
+    let mut runner = None;
+    match (session.runner, parsed.get("--script")) {
+        (Some(checkpoint), Some(script)) => {
+            let scenario = load_scenario_file(Path::new(script)).map_err(|err| err.to_string())?;
+            let mut restored = Runner::new(&scenario, world.tick_rate_hz())?;
+            restored.restore_checkpoint(&checkpoint)?;
+            runner = Some(restored);
+        }
+        (Some(_), None) => {
+            eprintln!(
+                "note: stepping the world only: the saved session's runner checkpoint is \
+                 not restored without --script, so scripted orders due after the save \
+                 will not fire"
+            );
+        }
+        (None, Some(_)) => {
+            return Err(
+                "--script needs a session state with a runner checkpoint: bare world \
+                 state has none, so there are no scripted orders to resume"
+                    .to_owned(),
+            );
+        }
+        (None, None) => {}
+    }
+    Ok((world, runner, ticks))
 }
 
 fn report(world: &World) {
