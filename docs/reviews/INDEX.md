@@ -2,12 +2,13 @@
 
 # Review notes
 
-**423 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**424 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-12-18 (1)
+## 2026-12-18 (2)
 
+- **Review — runner checkpoint (`RunnerCheckpoint`) (2026-12-18)** — `2026-12-18-runner-checkpoint.md` · Slice 2 of the owner-approved permanent inspect aids + session save (compact in
 - **Review — unit id overlay (`I` key, menu row, `frame --show-ids`) (2026-12-18)** — `2026-12-18-unit-ids.md` · Slice 1 of the owner-approved permanent inspect aids (compact in docs/next-step.md,
 
 ## 2026-12-17 (5)

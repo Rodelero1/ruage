@@ -9,7 +9,7 @@
 
 use std::collections::BTreeMap;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use ruage_data::Policy;
 
@@ -240,7 +240,7 @@ pub enum StepKind {
 }
 
 /// What happened to a step, kept so the run can be reported rather than guessed at.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Outcome {
     /// The step ran and the simulation accepted the order.
     Ran,
@@ -250,8 +250,27 @@ pub enum Outcome {
     Pending,
 }
 
+/// A runner's resumable state, detached from the scenario it was built from.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RunnerCheckpoint {
+    /// Which scenario this state belongs to (see `scenario_fingerprint`): a restore under any
+    /// other scenario is refused rather than reinterpreted against different steps.
+    pub scenario_fingerprint: u64,
+    /// Index of the next step not yet run (`0..=steps.len()`); steps before it have outcomes.
+    pub next: usize,
+    /// Rule index → tick it last fired at, for rules that have fired.
+    pub fired: BTreeMap<usize, u64>,
+    /// Per rule: how many times it has fired, refusals included, in scenario order.
+    pub fired_times: Vec<usize>,
+    /// `(game seconds, reason)` for rules that could not run when due.
+    pub rule_refusals: Vec<(f64, String)>,
+    /// `(game seconds, outcome)` per step run - always exactly `next` entries (see `due_steps`).
+    pub outcomes: Vec<(f64, Outcome)>,
+}
+
 /// Runs a scenario against a world, one tick at a time.
 pub struct Runner {
+    scenario_fingerprint: u64,
     steps: Vec<(u64, u8, StepKind)>,
     next: usize,
     /// How long the scenario runs for, resolved once from its duration and the tick rate.
@@ -281,6 +300,52 @@ fn tick_at(seconds: f64, tick_rate_hz: u32, at_least: u64, what: &str) -> Result
         return Err(format!("{what} at {seconds} s does not fit in a tick"));
     }
     Ok(((ticks as i64) as u64).max(at_least))
+}
+
+/// FNV-1a over the resolved scenario: its duration, each step's tick, player
+/// and kind, and each rule's time, cooldown and body.
+///
+/// `acceptance.toml` is deliberately not in the content-pack hash, so an edited
+/// scenario must refuse a restored checkpoint rather than reinterpret `next` /
+/// `fired` against different steps. Hashing the steps' `Debug` text means a
+/// future format change invalidates old fingerprints too - which fails safe:
+/// a refusal at load, never a silent divergence mid-run.
+fn scenario_fingerprint(
+    duration_ticks: u64,
+    steps: &[(u64, u8, StepKind)],
+    rules: &[(u64, u64, Rule)],
+) -> u64 {
+    const OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let mut hash = OFFSET_BASIS;
+    let mut mix = |bytes: &[u8]| {
+        for &byte in bytes {
+            hash ^= u64::from(byte);
+            hash = hash.wrapping_mul(PRIME);
+        }
+    };
+    // The schema joins the hash so bumping it invalidates old checkpoints even if a future
+    // schema's steps happen to Debug-print identically; Debug texts are length-prefixed so
+    // the byte stream cannot be reframed across neighbouring fields.
+    mix(&SCENARIO_SCHEMA.to_le_bytes());
+    mix(&duration_ticks.to_le_bytes());
+    mix(&(steps.len() as u64).to_le_bytes());
+    for (tick, player, kind) in steps {
+        mix(&tick.to_le_bytes());
+        mix(&[*player]);
+        let kind_text = format!("{kind:?}");
+        mix(&(kind_text.len() as u64).to_le_bytes());
+        mix(kind_text.as_bytes());
+    }
+    mix(&(rules.len() as u64).to_le_bytes());
+    for (at, cooldown, rule) in rules {
+        mix(&at.to_le_bytes());
+        mix(&cooldown.to_le_bytes());
+        let rule_text = format!("{rule:?}");
+        mix(&(rule_text.len() as u64).to_le_bytes());
+        mix(rule_text.as_bytes());
+    }
+    hash
 }
 
 impl Scenario {
@@ -341,7 +406,9 @@ impl Runner {
             rules.push((at, cool, rule.clone()));
         }
         let rules_len = rules.len();
+        let scenario_fingerprint = scenario_fingerprint(duration_ticks, &steps, &rules);
         Ok(Self {
+            scenario_fingerprint,
             steps,
             next: 0,
             duration_ticks,
@@ -351,6 +418,79 @@ impl Runner {
             rule_refusals: Vec::new(),
             outcomes: Vec::new(),
         })
+    }
+
+    /// This runner's resumable state, detached from the scenario it came from.
+    #[must_use]
+    pub fn checkpoint(&self) -> RunnerCheckpoint {
+        RunnerCheckpoint {
+            scenario_fingerprint: self.scenario_fingerprint,
+            next: self.next,
+            fired: self.fired.clone(),
+            fired_times: self.fired_times.clone(),
+            rule_refusals: self.rule_refusals.clone(),
+            outcomes: self.outcomes.clone(),
+        }
+    }
+
+    /// Resume from a checkpoint taken from this scenario.
+    ///
+    /// Everything is validated before anything is assigned, so a refused
+    /// checkpoint leaves this runner exactly as it was.
+    ///
+    /// # Errors
+    ///
+    /// Refuses a checkpoint whose scenario fingerprint differs from this
+    /// runner's, whose `next` is past the last step, whose `outcomes` count
+    /// is not the steps run, whose `fired_times` does not have one entry per
+    /// rule, or whose `fired` names a rule this scenario does not have.
+    pub fn restore_checkpoint(&mut self, checkpoint: &RunnerCheckpoint) -> Result<(), String> {
+        if checkpoint.scenario_fingerprint != self.scenario_fingerprint {
+            return Err(format!(
+                "checkpoint scenario fingerprint {} does not match this runner's {}: \
+                 the scenario has changed since the checkpoint was taken",
+                checkpoint.scenario_fingerprint, self.scenario_fingerprint
+            ));
+        }
+        if checkpoint.next > self.steps.len() {
+            return Err(format!(
+                "checkpoint next step {} is past this scenario's {} steps",
+                checkpoint.next,
+                self.steps.len()
+            ));
+        }
+        // `due_steps` pushes exactly one outcome per step it consumes, so the two counts
+        // can only disagree in a checkpoint no live runner produced.
+        if checkpoint.outcomes.len() != checkpoint.next {
+            return Err(format!(
+                "checkpoint has {} outcomes for {} steps run",
+                checkpoint.outcomes.len(),
+                checkpoint.next
+            ));
+        }
+        if checkpoint.fired_times.len() != self.rules.len() {
+            return Err(format!(
+                "checkpoint fired_times has {} entries for this scenario's {} rules",
+                checkpoint.fired_times.len(),
+                self.rules.len()
+            ));
+        }
+        if let Some(&bad) = checkpoint
+            .fired
+            .keys()
+            .find(|&&key| key >= self.rules.len())
+        {
+            return Err(format!(
+                "checkpoint fired names rule {bad}, past this scenario's {} rules",
+                self.rules.len()
+            ));
+        }
+        self.next = checkpoint.next;
+        self.fired = checkpoint.fired.clone();
+        self.fired_times = checkpoint.fired_times.clone();
+        self.rule_refusals = checkpoint.rule_refusals.clone();
+        self.outcomes = checkpoint.outcomes.clone();
+        Ok(())
     }
 
     /// How many ticks this scenario runs for - the number the runners used to compute for themselves.
