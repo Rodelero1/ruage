@@ -1343,3 +1343,81 @@ fn a_farmer_already_at_stop_1_works_it() {
     }
     assert!(took, "the farmer at Stop 1 took without needing a route");
 }
+
+/// **A settled farmer does not step to his stance on the grant tick** (owner,
+/// 2026-12-19, villager 152 in `saves/save.state`): settled is within one
+/// step of the recorded stance, so taking starts while the route's last
+/// point (the stance) is still unspent. While he works the spot his
+/// position must not change at all — in particular not on the tick his
+/// first whole food is granted at that spot, when the kept progress
+/// fraction resets to zero and only the stale route tail is left to walk.
+/// The spot must still advance after 2 food (ADR 0035 invariant 4).
+#[test]
+fn a_settled_farmer_does_not_step_on_his_first_grant_at_a_spot() {
+    let Some(CycleScene {
+        mut world,
+        farm: _,
+        farmer,
+        ..
+    }) = cycle_scene()
+    else {
+        return;
+    };
+    // (position, spot) as of the tick he was first within one step of his stance.
+    let mut settled: Option<((Fixed, Fixed), u8, u64)> = None;
+    let mut saw_first_grant = false;
+    let mut advanced = false;
+    for tick in 0..4_000u64 {
+        world.step().expect("stepping");
+        let Some(entity) = world.entity(farmer) else {
+            break;
+        };
+        if matches!(entity.task, Task::Return { .. }) {
+            break;
+        }
+        let Task::Gather { spot, stance, .. } = entity.task else {
+            continue;
+        };
+        let step = entity.speed.raw() / i64::from(world.tick_rate_hz().max(1));
+        let aim = if stance != (Fixed::ZERO, Fixed::ZERO) {
+            stance
+        } else {
+            continue;
+        };
+        let dx = entity.position.0.raw() - aim.0.raw();
+        let dy = entity.position.1.raw() - aim.1.raw();
+        let within_step = dx * dx + dy * dy <= step * step;
+        if settled.is_none() && within_step {
+            settled = Some((entity.position, spot, world.tick()));
+        }
+        if entity.carry.raw() > 0 {
+            saw_first_grant = true;
+        }
+        if let Some((at, settle_spot, settle_tick)) = settled {
+            if spot != settle_spot {
+                // The spot advanced on granted food: the walk to the next
+                // spot begins here, and movement is owed from here on.
+                advanced = true;
+                break;
+            }
+            assert_eq!(
+                entity.position,
+                at,
+                "the settled farmer moved at spot {settle_spot}: settled at {at:?} \
+                 (tick {settle_tick}), at tick {tick} he stands at {:?} with carry {} \
+                 — one step toward his stance on the tick his kept progress reset",
+                entity.position,
+                entity.carry.raw() / world.scale()
+            );
+        }
+    }
+    let (at, settle_spot, settle_tick) = settled.expect("the farmer settled at a spot");
+    assert!(
+        saw_first_grant,
+        "the farmer took a first whole food at spot {settle_spot} (settled {at:?} at tick {settle_tick})"
+    );
+    assert!(
+        advanced,
+        "the spot advanced after 2 food at spot {settle_spot} (settled {at:?} at tick {settle_tick})"
+    );
+}

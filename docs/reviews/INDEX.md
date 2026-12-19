@@ -2,9 +2,13 @@
 
 # Review notes
 
-**426 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**427 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
+
+## 2026-12-19 (1)
+
+- **Review — farm settle slide (2026-12-19)** — `2026-12-19-farm-settle-slide.md` · Build round of the build-review-loop for villager 152's one-step slide on
 
 ## 2026-12-18 (4)
 

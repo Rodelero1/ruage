@@ -1800,6 +1800,25 @@ impl World {
                     } else {
                         at_node
                     };
+                    // **A settled farmer's route tail is spent, not walked** (owner,
+                    // 2026-12-19, villager 152): settled is within one step of the stance,
+                    // so the route's last point is still on the man when taking starts.
+                    // `decide` stands him (zero delta), and `move_bodies` stands a taking
+                    // man only while `progress > 0` — on the tick a whole food is granted
+                    // the kept fraction resets (to zero at the farm's exact rate), the
+                    // guard misses, and the zero-delta walk steps him once toward his
+                    // stance. The stand arms below drop the tail instead: the drop lands
+                    // after the movement pass, but on the settle tick itself the kept
+                    // fraction is the tick's rate (a walker carries no progress), so the
+                    // guard stands him that tick and the route is gone before any grant
+                    // tick can walk it. Asked only while points remain, so a settled man
+                    // asks once, not every tick he works.
+                    let drop_spot_tail = is_farm
+                        && settled_at_spot
+                        && self
+                            .paths
+                            .get(&entity.id)
+                            .is_some_and(|route| !route.points.is_empty());
 
                     // **No seat is walked to any more** (D293, owner 2026-11-19: *"Drop it and let the crowds jam"*). The settle
                     // arm used to walk a gatherer the last half tile onto a private place round the node, one man per point, so no
@@ -1984,6 +2003,9 @@ impl World {
                         let (dx, dy) = step_towards(entity.position, next, delta.raw());
                         (Fixed::from_raw(dx), Fixed::from_raw(dy))
                     } else if taking_at {
+                        if drop_spot_tail {
+                            work.drop_routes.push(entity.id);
+                        }
                         // Standing still at the thing being worked is what entitles a worker to take from it.
                         // **A standing tree is chopped down first.** Until its hit points are gone it yields nothing;
                         // when they are, it falls where it stands and is then cut for wood (the owner's rule). A bush or
@@ -2040,6 +2062,9 @@ impl World {
                             (Fixed::ZERO, Fixed::ZERO)
                         }
                     } else if is_farm && settled_at_spot {
+                        if drop_spot_tail {
+                            work.drop_routes.push(entity.id);
+                        }
                         // **Settled outside the plot, he stands at his stance** (ADR 0035
                         // invariants 2+4): the take gate above is closed — settled, but
                         // his body is not inside the plot — so there is nothing to walk
