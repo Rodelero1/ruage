@@ -2126,7 +2126,7 @@ impl World {
         }
         // **The mover is the only body skipped, and by id** (D331, `docs/archive/research/parity-plan.md` P7). This used to skip every body within a quarter
         // tile of the mover in both axes, which hid a friend the mover was standing inside - and two bodies standing in one place is a state
-        // this engine reaches on purpose (D289 sends every man to the tile he was ordered to; D290 leaves no press floor), so the plan
+        // this engine reaches on purpose (D289 sends every man to the spot he was ordered to; D290 leaves no press floor), so the plan
         // certified legs the step then refused. The original's search includes every stander the mover does not ignore (`FUN_007f9d80`).
         let mut clear = Vec::new();
         for other in &self.entities {

@@ -79,7 +79,7 @@ fn a_stander(world: &mut World, id: u32, at: (i64, i64)) -> EntityId {
 
 /// **Two bodies at contact are still two bodies.** Spawning them on top of each other is not the way this engine reaches that state -
 /// `Command::Spawn`'s placement separates them (measured: a spawn at `410400` landed at `419600`), so the overlap has to be *walked into*,
-/// as the game does it: both are sent to the same point (D289's rule - every man goes to the tile he was ordered to), where they jam
+/// as the game does it: both are sent to the same point (D289's rule - every man goes to the spot he was ordered to), where they jam
 /// at contact (2026-12-07 ruling, 0018 amendment: settled pairs keep their own radii sum, contact not press), and only then is one
 /// of them given a new walk. Its plan must bend round the other, not straight through him.
 #[test]
