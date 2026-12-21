@@ -2,11 +2,11 @@
 
 # Decision index
 
-**248 rows.** `docs/archive/decisions-2026-11-24.md` is ~606k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
+**232 rows.** `docs/archive/decisions-2026-11-24.md` is ~563k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
 
-- **243** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
+- **227** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
 - **4** rows read as a claim about the game with **no source pointer**.
-- **183** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
+- **173** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
 - **5** rows say they are superseded.
 
 Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section names rows the table does not file.
@@ -32,26 +32,10 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D228** — the minimum-1 rule is once per attack, and three sources say so · — · `combat`
 - **D44a** — The dead zone is not siege-only, `set` modifiers were being dropped, and it is measured body to body · —
 
-## Pathfinding & movement (60)
+## Pathfinding & movement (44)
 
 - **D207** — a group walks over itself, and everyone else is solid · —
 - **D237** — villagers are solid, and the fix was a guard nobody had looked at (2026-11-16) · — · `group_overlap`, `movement`
-- **D251** — the game's speed is the unit's own, and this engine's walk stutters at every corner (2026-11-17) · — · `step_speed_probe`
-- **D252** — a corner is folded into the step, and only a walk folds (2026-11-17) · — · `000`, `1`
-- **D253** — the slide is the last source of half-steps, and both fixes are refuted (2026-11-17) · — · `whole_steps`
-- **D254** — following the game on the slide: the rule holds, and the wall is a disagreement (2026-11-17) · —
-- **D255** — no sliding, and the reason it cannot land yet: a tile is not an object (2026-11-17) · — · `whole_steps`
-- **D256** — copy the game: the step now asks the right question, and the route still asks the wrong one (2026-11-17) · — · `path`
-- **D257** — copy the game, attempted in full: three pieces built, and the wall is the gather place (2026-11-17) · —
-- **D258** — proved from the binary: box against box, and our trees are the wrong size (2026-11-17) · —
-- **D259** — why every piece so far has failed: the mover walks *at* waypoints, not along the route (2026-11-17) · —
-- **D260** — the original turns before it walks, and our mover has no facing (2026-11-17) · —
-- **D261** — plan for the radius, keep the body on the route: five pieces, and the corner that survives them (2026-11-17) · — · `path`
-- **D262** — the endpoint is the last uncut corner: 3 red to 1, and the one left is a range (2026-11-17) · —
-- **D263** — two pieces land in the ledger, and the wall is now a place with coordinates (2026-11-17) · —
-- **D264** — the planner was never asked a question it could answer (2026-11-17) · —
-- **D265** — the refusal, traced; and a correction to D264's explanation (2026-11-17) · —
-- **D266** — the owner's two rules are fixtures, and the fixtures are scenes: measured, both rules are broken elsewhere (2026-11-17) · —
 - **D267** — a body is placed, not dropped: the original's separation rule, adopted (2026-11-18) · — · `movement`
 - **D268** — the movement clause the original does not have, tried and refuted by its own numbers (2026-11-18) · —
 - **D269** — the standing man a villager walks into: reproduced, two defects measured, the real hole still open (2026-11-18) · —

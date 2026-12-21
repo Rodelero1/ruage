@@ -118,7 +118,23 @@ Non-normative index. The rule text lives in the ADR itself: every ADR states eac
 | D247 | `docs/adr/0035-villagers-solid-body-invariants-conformance.md` | Signed 2026-12-16 (conformance set apart, own workspace, absent from the gate) |
 | D248 | `docs/adr/0035-villagers-solid-body-invariants-conformance.md` | Signed 2026-12-16 (invariant 4 farm exception amended same day; spot cycle owed, follows via build-review-loop) |
 | D250 | `docs/adr/0035-villagers-solid-body-invariants-conformance.md` | Signed 2026-12-16 |
-| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D208–D209, D214–D235, D238, D243–D246, D249, D251–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
+| D251 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (constant speed; the one motion factor's writer unread, carried open) |
+| D252 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (fold mechanism retired; whole-step-along-route integral) |
+| D253 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (both slide fixes refuted; recorded retired) |
+| D254 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (no-slide attempt; two walkable measures named) |
+| D255 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (ground is a point test, things are boxes) |
+| D256 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (step asks the game's two questions; planner half) |
+| D257 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (three pieces reverted; place chosen without box fit) |
+| D258 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (box-against-box proof; tree-size claim corrected in-row) |
+| D259 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (walking at waypoints refuted; walk leg by leg) |
+| D260 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (no facing in the mover; turn-costs claim withdrawn in-row) |
+| D261 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (five pieces; the tile-centre corner named) |
+| D262 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (endpoint projection; box-gap arrival) |
+| D263 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (endpoint piece measured; short-planner question) |
+| D264 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (legal standoff superseded by the always-answering solver) |
+| D265 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (refusal traced; settle explanation corrected in-row) |
+| D266 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (scenes not rules; seeded-stack hole handed to next group) |
+| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D208–D209, D214–D235, D238, D243–D246, D249, D267–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
 
 Rulings made this slice:
 - ADRs numbered from 0001 in migration order (Q11 amended 2026-11-25: owner was wrong; old bank deleted at the end, so no permanent collision). Superseded 2026-11-26: bank rows are deleted on sign-off instead (owner rule), so no terminal bulk deletion.

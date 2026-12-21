@@ -1,7 +1,7 @@
 # ADR 0036 — whole steps, boxes, and the slide retired
 
 - **D-id aliases (temporary, header only):** D251, D252, D253, D254, D255, D256, D257, D258, D259, D260, D261, D262, D263, D264, D265, D266.
-- **Status:** Unsigned Draft (2026-12-21). Verdict owed: sign / amend / rework on the owner's explicit instruction only — picking this group was not a signing verdict. Docs-only draft: no implementation slice owed — every correction the crosscheck forced was a mechanism already replaced in live code by a later record, so this file states the live end-state and retires the November mechanisms by name.
+- **Status:** Signed 2026-12-21 on the owner's explicit instruction ("sign 0036"). Docs-only sign-off: no implementation slice owed — every correction the crosscheck forced was a mechanism already replaced in live code by a later record, so this file states the live end-state and retires the November mechanisms by name.
 
 ## Context
 
@@ -46,9 +46,9 @@ One November evening tried to make the walk constant-speed and true to the origi
 
 ## Sign-off checklist
 
-- [ ] Owner verdict (sign / amend / rework): owed — this draft signs nothing on inference.
+- [x] Owner verdict (sign / amend / rework): signed 2026-12-21 on the owner's explicit instruction ("sign 0036"). Picking the group earlier was not treated as this verdict.
 - [x] Crosscheck against live code (2026-12-21): the corrections in Evidence were found and folded in; every Decision bullet carries a file witness read this slice.
-- [x] No implementation slice: docs-only draft under the loop's docs-only exclusion — no behaviour change, no probe owed.
-- [ ] On sign: `MANIFEST.md` sixteen alias rows to this record, the pending range narrowed accordingly.
-- [ ] On sign: sixteen bank rows deleted under the delete-on-signoff rule, their `decision-areas.toml` entries removed with them; `make decision-index`; live files regenerated clean.
-- [ ] On sign: a fresh sign-off review note with `## Performance` and `## Stability` rides the signing commit. This draft's note is `docs/reviews/2026-12-21-0036-draft.md`.
+- [x] No implementation slice: docs-only sign-off under the loop's docs-only exclusion — no behaviour change, no probe owed.
+- [x] `MANIFEST.md`: sixteen alias rows Signed (2026-12-21); the pending range narrowed accordingly, the following range remaining next in trunk order.
+- [x] On sign: sixteen bank rows deleted under the delete-on-signoff rule, their `decision-areas.toml` entries removed with them; `make decision-index`; live files regenerated clean.
+- [x] On sign: a fresh sign-off review note with `## Performance` and `## Stability` rides the signing commit (`docs/reviews/2026-12-21-0036-signing.md`). The draft's note is `docs/reviews/2026-12-21-0036-draft.md`.
