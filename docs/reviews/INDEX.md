@@ -2,17 +2,18 @@
 
 # Review notes
 
-**433 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**434 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-12-21 (6)
+## 2026-12-21 (7)
 
 - **Review — ADR 0033 amendment: ordered spot, not ordered tile (2026-12-21)** — `2026-12-21-0033-spot-terminology.md` · Docs-only terminology amendment to a signed record. Zero crates//config//tools/ lines
 - **Review — ADR 0036 draft (unsigned, verdict owed) (2026-12-21)** — `2026-12-21-0036-draft.md` · Docs-only draft slice. Zero crates//config//tools/ lines (git diff HEAD on those paths verified empty).
 - **Review — ADR 0036 signing on explicit owner verdict (2026-12-21)** — `2026-12-21-0036-signing.md` · Docs-only slice. Zero crates//config//tools/ lines (git diff HEAD on those paths verified empty).
 - **Review — ADR 0037 draft (unsigned, verdict owed) (2026-12-21)** — `2026-12-21-0037-draft.md` · Docs-only draft slice. Zero crates//config//tools/ lines (git diff HEAD on those paths verified empty).
 - **Review — ADR 0037 signing on explicit owner verdict (2026-12-21)** — `2026-12-21-0037-signing.md` · Docs-only slice. Zero crates//config//tools/ lines (git diff HEAD on those paths verified empty).
+- **Review — ADR 0038 draft (unsigned, verdict owed) (2026-12-21)** — `2026-12-21-0038-draft.md` · Docs-only draft slice. Zero crates//config//tools/ lines (git diff HEAD on those paths verified empty).
 - **Review — code-comment sweep: ordered spot, not ordered tile (2026-12-21)** — `2026-12-21-comment-spot-terminology.md` · Comment-only slice under crates/ (the pre-commit gate therefore applies and this note
 
 ## 2026-12-19 (1)
