@@ -2,14 +2,15 @@
 
 # Review notes
 
-**429 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**430 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-12-21 (2)
+## 2026-12-21 (3)
 
 - **Review — ADR 0036 draft (unsigned, verdict owed) (2026-12-21)** — `2026-12-21-0036-draft.md` · Docs-only draft slice. Zero crates//config//tools/ lines (git diff HEAD on those paths verified empty).
 - **Review — ADR 0036 signing on explicit owner verdict (2026-12-21)** — `2026-12-21-0036-signing.md` · Docs-only slice. Zero crates//config//tools/ lines (git diff HEAD on those paths verified empty).
+- **Review — ADR 0037 draft (unsigned, verdict owed) (2026-12-21)** — `2026-12-21-0037-draft.md` · Docs-only draft slice. Zero crates//config//tools/ lines (git diff HEAD on those paths verified empty).
 
 ## 2026-12-19 (1)
 
