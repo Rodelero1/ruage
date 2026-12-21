@@ -1,5 +1,15 @@
 # Prior-art watch
 
+## 2026-12-21 — tier/cost open items: substitution, search-window margin, held-place re-seat (DE, HD, decomp, openaok)
+
+Question: the three items the ADR 0038 draft carries open. Order per owner: DE, HD, decomp, openaok. Full note: `docs/archive/research/tier-cost-open-items.md`. Installs read-only; clones `/tmp/opencode/openaok` @ `3dc1c63`, `/tmp/opencode/decomp` @ `84f354f` (blobless).
+
+- **Substitution.** DE: a 287,424-line strings pass over `AoE2DE_s.exe` has none of the HD mover log lines (no mid-level/smoothing/tile-based/faking/repathing) — the DE mover was rewritten, strings cannot settle an internal counter either way. HD: verbatim arm present (strings line 8781, `mConsecutiveSubstituteCount ... faking it`) — reading stands, implementation witness still owed. Decomp (AoC/PS2): mover slices are assembly/stubs, no counter — consistent with the older twin loop having no arm. OpenAOK: advance-on-reach only, closed ground → bounded re-plan (`kMostReplans = 4`); no skip-anyway counter.
+- **Window margin/driver.** DE: no readable margin strings. HD: the per-waypoint ladder strings are verbatim (mid-level → smoothing → straight → tile-based), no "margin" string exists, and the pseudo-C corpus margin sites were read from is no longer on this box — the per-unit virtual at `+0x12c` is unreadable today. Decomp: the window's storage is located — pyramid search bounds test rect fields at grid `+0xF4..+0x100` shifted by level (`func_001D3EB0` PC branch) — but no margin setter/caller in the slices read. OpenAOK: no window at all; whole-grid A* with a caller-visible expansion count.
+- **Held-place re-seat.** DE: arrival seating (50 jittered face candidates refusing held bodies) already read and landed earlier; no DE gather re-seat evidence. HD: placement resolver stands (`func_002699A0`), no gather seat-picker found. Decomp: the resolver in readable PC C++ (`src/unit/unit_action_resolve.cpp` — step-out extents + 0.01, obstruction query refuses, 50 tries); the repo has no gather-action files. OpenAOK: a full analogue exists and is theirs — crew spots held (working positions + walkers' goals + still bodies about the job), crowded worker routed to the free spot, all-taken stands by outside the crew; `PlaceRound` rings for point goals. Workable design, not primary evidence.
+
+Verdict: A stays witness-owed, B stays unread (next read: HD virtual implementations, needs the corpus restored or a fresh REA pass), C's original mechanism remains unfound in all four sources — openaok's design is adoptable only labelled as theirs. Nothing here changes the draft's open items.
+
 ## 2026-12-10 — Q6: no-jump + berry-ring inset (HD binary, then DE, then OSS)
 
 Question (U39): a mover must never cross a standing body in one tick, and the seed-7 berry ring scatters where the game holds a tight ring. Is the overlap budget the measured inset alone, or inset plus stand-next-to-each-other? Order: HD binary first, DE second, OSS + published last. Installs read-only on this box (`Age2HD/AoK HD.exe` PE32 7.5 MB; `AoE2DE/AoE2DE_s.exe` PE32+ 72 MB); nothing written, no code copied.
