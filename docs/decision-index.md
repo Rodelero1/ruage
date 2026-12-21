@@ -2,12 +2,12 @@
 
 # Decision index
 
-**232 rows.** `docs/archive/decisions-2026-11-24.md` is ~563k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
+**218 rows.** `docs/archive/decisions-2026-11-24.md` is ~522k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
 
-- **227** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
+- **213** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
 - **4** rows read as a claim about the game with **no source pointer**.
-- **173** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
-- **5** rows say they are superseded.
+- **163** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
+- **4** rows say they are superseded.
 
 Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section names rows the table does not file.
 
@@ -32,24 +32,10 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D228** — the minimum-1 rule is once per attack, and three sources say so · — · `combat`
 - **D44a** — The dead zone is not siege-only, `set` modifiers were being dropped, and it is measured body to body · —
 
-## Pathfinding & movement (44)
+## Pathfinding & movement (30)
 
 - **D207** — a group walks over itself, and everyone else is solid · —
 - **D237** — villagers are solid, and the fix was a guard nobody had looked at (2026-11-16) · — · `group_overlap`, `movement`
-- **D267** — a body is placed, not dropped: the original's separation rule, adopted (2026-11-18) · — · `movement`
-- **D268** — the movement clause the original does not have, tried and refuted by its own numbers (2026-11-18) · —
-- **D269** — the standing man a villager walks into: reproduced, two defects measured, the real hole still open (2026-11-18) · —
-- **D270** — the three reports: one measured, two not yet reproduced, and one of my probes was malformed (2026-11-18) · —
-- **D271** — the first man takes the spot, the others stand round him (2026-11-18) · — · **superseded by D289**
-- **D272** — A repath out of an overlap makes it worse (written 2026-11-18, for a cite that had no row) · — · `movement`
-- **D275** — Port the game's pathing: fidelity first, and cost is a later question (owner, 2026-11-18) · —
-- **D276** — The ground re-plan cap and the slide both go, and the order is forced (owner, 2026-11-18) · — · `path`
-- **D277** — The ground is a point and the things are boxes: D117 and D177 are each half of one rule (2026-11-18) · —
-- **D279** — The movement layer is the original's, ported bluntly from the decompilation (owner, 2026-11-18) · —
-- **D281** — The body collision is the original's: the mover re-plans round it, and a route's clock is its order's (owner, 2026-11-19) · —
-- **D282** — A plan keeps a body's clearance, not a tile (owner, 2026-11-19) · — · `motion`
-- **D283** — "Never step deeper" bounds the overlap at the contact and freezes the crowd (reverted) · —
-- **D284** — The self-brake D279 invented is removed, and the ignore list is gated on `isMoving` · —
 - **D320** — The re-plan takes a fresh stamp, and the past rule finishes its chain (owner: *"C, proceed"*) · —
 - **D321** — The seat shuffle was measuring its own grave · —
 - **D322** — The chain refines to the crossing of each edge - and tier 2 is dormant in a match · —

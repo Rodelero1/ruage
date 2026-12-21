@@ -134,7 +134,21 @@ Non-normative index. The rule text lives in the ADR itself: every ADR states eac
 | D264 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (legal standoff superseded by the always-answering solver) |
 | D265 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (refusal traced; settle explanation corrected in-row) |
 | D266 | `docs/adr/0036-whole-steps-boxes-and-the-slide-retired.md` | Signed 2026-12-21 (scenes not rules; seeded-stack hole handed to next group) |
-| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D208–D209, D214–D235, D238, D243–D246, D249, D267–D284, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
+| D267 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (placement separation adopted; newcomer steps aside, nothing standing moves) |
+| D268 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (already-inside exemption deletion refuted by its own numbers) |
+| D269 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (standing-man reproduction; two defects measured, hole carried to the port refinements) |
+| D270 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (three reports: follower slot measured, two probes malformed — no number claimed for those) |
+| D271 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (crowd ring superseded: every man to the ordered spot, press-in governs) |
+| D272 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (repath-out-of-overlap refuted; churn manufactures past exemptions) |
+| D275 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (fidelity first; a measurement prices a divergence, never licences keeping it) |
+| D276 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (cap and slide go; order reversed on measurement — stopper first, slide second) |
+| D277 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (ground is a point, things are boxes under stamped footprints, plan keeps the radius) |
+| D279 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (blunt port as built, superseded piece by piece by the refined signed forms) |
+| D281 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (mover re-plans round bodies; route clock is the order's, a re-plan never restamps) |
+| D282 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (plan keeps a body's clearance, not its tile; drawn-pause half superseded by fixed pauses) |
+| D283 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (hard never-deeper veto reverted: the crowd freezes; depth-relative press floor governs) |
+| D284 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (self-brake removed; ignore gated on moving mates, soldiers only in the refined form) |
+| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D208–D209, D214–D235, D238, D243–D246, D249, D273–D274, D278, D280, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
 
 Rulings made this slice:
 - ADRs numbered from 0001 in migration order (Q11 amended 2026-11-25: owner was wrong; old bank deleted at the end, so no permanent collision). Superseded 2026-11-26: bank rows are deleted on sign-off instead (owner rule), so no terminal bulk deletion.
