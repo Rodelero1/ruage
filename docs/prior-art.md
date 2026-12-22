@@ -1,5 +1,13 @@
 # Prior-art watch
 
+## 2026-12-22 — HD by REA 7.2.0: the window margin traced, substitution corroborated, resolver callers classified
+
+Follow-up to the 2026-12-21 entry below. REA `rea-agents@7.2.0` (npx) + Ghidra 12.2 in `/tmp/opencode`, checkpoint mode on; `decompile-all` wrote 10,851 functions to `/tmp/opencode/hd-pseudo/` before hanging on `FUN_0077ef20` (excluded; `--resume`+range selected 0, targeted calls used after). HD exe sha256 `cbd10d81…`, base `0x400000`, no PDB symbols. Full evidence in `docs/archive/research/tier-cost-open-items.md` (REA pass section).
+
+- **Margin (item B) — traced.** Setter `FUN_007f0be0` has exactly 2 call sites, both in descent `FUN_007ee980` (margin = param_7). Switch `FUN_008000d0` passes caller margin through, **forced to 0 for target class `0x21`**; `h` = both type `+0x34` radii summed. Order-level sources: literal 0 (`FUN_00528650`), literal 1.0 (`FUN_00533da0`), one unit's vtable slot 75 (`FUN_00529590`, `FUN_0052ff40`×2, `FUN_0052a250`×2), group minimum of slot 75 (`FUN_005130d0`, seed 16.0). Slot 75 by family vtable (aligned patterns cross-checked): returns **`*(float*)(type+0x154)`** (`FUN_005aabd0`, family A incl. base ctor `FUN_005a7390`) or **0** (`FUN_00439da0`, family B `0x9e82c0`, ctor `FUN_008a1350`). Mover repath margin = path `+0x20` float: init 0 (`FUN_007fd4b0`), installed by `FUN_007ff790`, propagated path-to-path in `FUN_008a4360`/`FUN_007f4330`, originating as param_4 of high-level installer `FUN_007db2a0` (its callers untraced). Still open: dat field name at `type+0x154`, A/B class names, the driver above `FUN_007db2a0`.
+- **Substitution (item A) — corroborated.** `FUN_008a4360`: reach vcall `+0x2c8` returns 2/1; else `2 < in_ECX[0x52]` (counter `+0x148`, third consecutive) takes the identical deferred-advance arm (`FUN_007ff650`). Witness in our engine still owed.
+- **Held place (item C) — resolver callers classified.** HD resolver = `FUN_008b5090` (`stat_obj.cpp`, step extents + 0.01, 50 tries, obstruction + accept vcalls). 8 call sites, all step-aside/reposition helpers (`FUN_004a5b40`, `FUN_00816a60`, `FUN_008b4c50`, `FUN_008c47e0`, `FUN_008c7570`×2 player-change shaped, `FUN_008c8af0`, `FUN_008ca460`) — none a gather loop. Original gather re-seat still unfound; owner call unchanged.
+
 ## 2026-12-21 — tier/cost open items: substitution, search-window margin, held-place re-seat (DE, HD, decomp, openaok)
 
 Question: the three items the ADR 0038 draft carries open. Order per owner: DE, HD, decomp, openaok. Full note: `docs/archive/research/tier-cost-open-items.md`. Installs read-only; clones `/tmp/opencode/openaok` @ `3dc1c63`, `/tmp/opencode/decomp` @ `84f354f` (blobless).

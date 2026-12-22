@@ -80,13 +80,67 @@ blobless; files read via `git show`).
   Their comments assert the original stands by the same way, but the code is a
   reimplementation's design — a workable analogue, not primary evidence.
 
+## REA pass over HD (2026-12-22, rea-agents 7.2.0 + Ghidra 12.2)
+
+Setup: the box's installed REA (7.1.0, from the image's `rea-agents@latest`) had no
+engine configured. Fetched `rea-agents@7.2.0` via npx and Ghidra 12.2
+(`GHIDRA_INSTALL_DIR=/tmp/opencode/ghidra_12.2_PUBLIC`, checkpoint dir enabled).
+One `decompile-all` produced 10,851 function files (`/tmp/opencode/hd-pseudo/`)
+before hanging on `FUN_0077ef20` (excluded thereafter; a `--resume` with an address
+range selected 0 functions, so remaining ranges were decompiled by targeted calls).
+HD exe sha256 `cbd10d81…`, image base `0x400000`. No PDB symbols load (functions are
+`FUN_` names; class names for the vtables below are unknown).
+
+**B — margin, now traced.** The window setter `FUN_007f0be0` has exactly two call
+sites, both in the descent `FUN_007ee980` (on=1 then on=0; margin is its param_7,
+point param_4/5 = goal, h param_6). The switch `FUN_008000d0` passes the caller's
+margin through as descent param_7 unchanged — except it is **forced to 0 when the
+target unit's type class (`+0x16`) is `0x21`**. `h` is the two type `+0x34` radii
+summed. Margin sources at the order level, all read in pseudocode:
+`FUN_00528650` passes literal 0; `FUN_00533da0` passes 1.0 (`0x3f800000`);
+`FUN_00529590`, `FUN_0052ff40` (twice) and `FUN_0052a250` (twice) pass one unit's
+vtable slot 75 (`+0x12c`, rendered `+ 300`) return; `FUN_005130d0` passes the
+**minimum of slot 75 over the group** (seeded 16.0). Slot 75 resolves by unit-family
+vtable (five aligned vtables found by vptr-store scan, patterns cross-checked slot
+by slot): family A (`0x9c44bc` base, ctor `FUN_005a7390`, plus derived) returns
+**`*(float*)(type+0x154)`** (`FUN_005aabd0`); family B (`0x9e82c0`, ctor
+`FUN_008a1350`) returns **0** (`FUN_00439da0`). Action constructors likewise default
+their float field from `type+0x154` when passed 0 (`FUN_004a6520`/`FUN_004a6660`).
+The dat field NAME at type `+0x154` was not identified, and no writer of it was
+found in the corpus read. The mover's own repath margin is the path object's
+`+0x20` float: initialized 0 by `FUN_007fd4b0`, installed by `FUN_007ff790`
+(param_2 → `+0x20`, param_3 → `+0x24`), propagated path-to-path inside
+`FUN_008a4360` (and its older twin `FUN_007f4330`), originating as param_4 of the
+high-level installer `FUN_007db2a0` — whose callers were not traced. The mover
+passes it to both the descent (param_7) and the flat search (`FUN_008007f0`
+arg 6). The high-level driver itself remains unread.
+
+**A — substitution corroborated.** `FUN_008a4360` (2,171 lines): the reach test
+(vcall `+0x2c8`) returns 2 (reached) or 1 (next update); otherwise
+`2 < in_ECX[0x52]` — the `+0x148` counter, i.e. the third consecutive failure —
+takes the same deferred-advance arm as reach-next (`FUN_007ff650` calls). Exactly
+the earlier reading; the implementation witness in our engine is still owed.
+
+**C — resolver located, callers classified.** The HD resolver is `FUN_008b5090`
+(`stat_obj.cpp`): step-out by the two extents + 0.01 (`param_4[0xd/e] + 0.01 +
+param_8/9`), random side/offset, map bounds, terrain-class check, obstruction
+vcall (`*param_4 + 0x24`) must be 0, accept vcall (`*param_5 + 0x138`) must be 1,
+50 attempts. Its 8 call sites are all step-aside/reposition helpers with the same
+shape (resolve → `FUN_008b7540` → stop vcall `+0xe8` → set-position vcall
+`+0x38/+0x3c`): `FUN_004a5b40`, `FUN_00816a60`, `FUN_008b4c50`, `FUN_008c47e0`,
+`FUN_008c7570` (×2 — player-change shaped: linked and child objects of a player
+step aside; class `0xd` branch), `FUN_008c8af0`, `FUN_008ca460`. None is a
+gather-action loop. The held-place re-seat for a working gatherer remains unfound
+in the original; the press-in fixtures question is unchanged.
+
 ## Verdict per item
 
 - **A:** reading settled (HD verbatim), implementation still needs its witness scene.
   No rung removes that need; DE's internal equivalent, if any, is not observable here.
-- **B:** still unread in every rung. The decomp adds only where the window is stored.
-  The next real read is the HD per-unit virtual's implementations — needs the pseudo
-  corpus restored or a fresh REA pass over `AoK HD.exe`.
+- **B:** largely answered by the REA pass above — margin sources traced end to end
+  (unit-type float at `type+0x154`, group minimum, literals, class-`0x21` forcing,
+  path `+0x20` plumbing). Still open: the dat field's name, the family class names,
+  the `+0x20` origin callers above `FUN_007db2a0`, and the high-level driver.
 - **C:** the placement resolver is corroborated in readable decomp C++; a gather
   re-seat loop in the original remains unfound in DE, HD and the decomp alike.
   OpenAOK's crew-spot design is available to adopt as *our* choice, labelled as
