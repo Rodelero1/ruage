@@ -1,8 +1,9 @@
 //! **Ground that goes stale is re-planned on the tick it is discovered** (P4, `docs/archive/research/parity-plan.md`).
 //!
 //! The original's epilogue re-plans on **every** terrain collision (`0x122f`, `0x128b`: *"We have %d non-past collisions and %d terrain
-//! collisions, repathing"*). Ours throttles it to once every `REPLAN_TICKS` (20) after the route was written, so a wall that appears in a
-//! walker's lane leaves him standing for up to a second before anything looks for another way.
+//! collisions, repathing"*), and so does ours (D332): no throttle stands between a newly appeared wall and the search that gets round it.
+//! The one count that remains is the off-grid fallback in `an_unreachable_off_grid_aim_is_given_up_on_the_third_refusal` below: an aim no
+//! step can reach is given up after three consecutive refusals (owner ruling 2026-12-23).
 //!
 //! Written before the change (D7, SPEC §11).
 
@@ -139,5 +140,124 @@ fn a_wall_in_the_lane_is_replanned_the_tick_it_is_seen() {
         after > before,
         "on tick {tick} ground refused him and the route was not re-planned ({before} -> {after} re-paths): a stale route is a man \
          standing still while the search he needs waits out a timer"
+    );
+}
+
+/// **An off-grid aim that no step can reach is given up on the third refusal** (owner ruling
+/// 2026-12-23: *"3 tries would do"* - the unreachable aim is approached, then skipped fast).
+///
+/// The geometry is measured, not assumed. A tree stands at the off-grid point (262000, 250000)
+/// in tile (13, 12); on open ground the gather route ends at the tree's grown face (256000,
+/// 250000). A palisade column on tile x = 12 then appears across the lane, so the route's
+/// closest answer is the column's grown face at x = 236000 (tile edge 240000 less the man's
+/// 4000 reach) - also off-grid. The gather walk re-aims at the node whenever its waypoint sits
+/// underfoot, so standing on that face he pushes east into it every tick: consecutive ground
+/// refusals, the exact shape the old woodcutter freeze took. After three of them the re-plan
+/// must aim at the face point's tile centre (230000, 250000) instead, six 1000-raw steps west:
+/// centre at +8 ticks from his first stand. Speed 1.0 (step 1000 a tick) is what lands him
+/// exactly on the face mid-leg on the way in - at the harness villager's 0.8 the 26000-raw
+/// walk stops half a step short and the fixture measures a different scene. Measured on the
+/// pre-change code: centre at +26 (the fallback fired on the twenty-first refusal tick, then
+/// six steps west), which the bound below refuses.
+#[test]
+fn an_unreachable_off_grid_aim_is_given_up_on_the_third_refusal() {
+    let scale = 20_000i64;
+    let mut world = world_of(&map_text());
+    let wood = world.slot_of("wood").expect("a wood column");
+    world
+        .submit_checked(Command::Spawn {
+            id: EntityId(9_100),
+            player: 0,
+            kind: EntityKind::Resource(wood),
+            unit: None,
+            position: (Fixed::from_raw(262_000), Fixed::from_raw(250_000)),
+            speed: Fixed::ZERO,
+            hp: 20,
+            amount: 100,
+        })
+        .expect("a tree");
+    world.step().expect("the tree lands");
+    let villager = world.role_unit("villager").expect("a villager role");
+    world
+        .submit_checked(Command::Spawn {
+            id: EntityId(1_002),
+            player: 1,
+            kind: EntityKind::Unit,
+            unit: Some(villager),
+            position: (Fixed::from_raw(210_000), Fixed::from_raw(250_000)),
+            speed: Fixed::parse("1.0", scale).expect("a speed"),
+            hp: 25,
+            amount: 0,
+        })
+        .expect("a villager");
+    world.step().expect("the villager lands");
+    let walker = EntityId(1_002);
+    world
+        .submit_checked(Command::Gather {
+            villager: walker,
+            node: EntityId(9_100),
+        })
+        .expect("a gather order");
+    world.step().expect("the walk starts");
+    assert_eq!(
+        world.route_points(walker),
+        vec![(Fixed::from_raw(256_000), Fixed::from_raw(250_000))],
+        "open ground must route him to the tree's grown face, or this fixture is not testing an off-grid aim"
+    );
+    world.step().expect("a tick");
+    // The wall appears after the order, across the whole height, so there is no way round it.
+    let palisade = world.role_unit("palisade_wall").expect("a palisade role");
+    for y in 0..24i64 {
+        world
+            .submit_checked(Command::Spawn {
+                id: EntityId(9_002 + u32::try_from(y).expect("a wall index")),
+                player: 1,
+                kind: EntityKind::Building,
+                unit: Some(palisade),
+                position: (Fixed::from_raw(12 * scale), Fixed::from_raw(y * scale)),
+                speed: Fixed::ZERO,
+                hp: 9_900,
+                amount: 0,
+            })
+            .expect("a wall segment lands");
+    }
+    world.step().expect("the wall lands");
+
+    let face = (Fixed::from_raw(236_000), Fixed::from_raw(250_000));
+    let centre = (Fixed::from_raw(230_000), Fixed::from_raw(250_000));
+    let mut previous = world.entity(walker).expect("the walker").position;
+    let mut first_stand: Option<u64> = None;
+    let mut stand_pos: Option<(Fixed, Fixed)> = None;
+    let mut reached: Option<u64> = None;
+    for tick in 1..=120u64 {
+        world.step().expect("a tick");
+        let now = world.entity(walker).expect("the walker").position;
+        if first_stand.is_none() && now == previous {
+            first_stand = Some(tick);
+            stand_pos = Some(now);
+        }
+        previous = now;
+        if first_stand.is_some() && now == centre {
+            reached = Some(tick);
+            break;
+        }
+    }
+    let Some(first_stand) = first_stand else {
+        panic!("he never stood at the wall: the fixture measures nothing");
+    };
+    assert_eq!(
+        stand_pos,
+        Some(face),
+        "he must come to rest on the column's grown face (236000, 250000) - measured geometry, or the counts below measure a different scene"
+    );
+    let Some(reached) = reached else {
+        panic!(
+            "he never reached the aim tile's centre (230000, 250000) within 120 ticks of his first stand on tick {first_stand} at {face:?}"
+        );
+    };
+    let waited = reached - first_stand;
+    assert_eq!(
+        waited, 8,
+        "he reached the aim tile's centre {waited} ticks after his first stand (stand tick {first_stand}, centre tick {reached}): three refusals at the face, then six 1000-raw steps west to the centre"
     );
 }

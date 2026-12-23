@@ -2,9 +2,13 @@
 
 # Review notes
 
-**436 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**437 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
+
+## 2026-12-23 (1)
+
+- **Review — unreachable aim given up on the third refusal (2026-12-23)** — `2026-12-23-three-refusals.md` · Behaviour slice under build-review-loop, agreement round 1 (build general, review
 
 ## 2026-12-22 (1)
 

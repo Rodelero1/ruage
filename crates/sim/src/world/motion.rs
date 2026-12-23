@@ -15,8 +15,9 @@
 //! inside the step and spending each one as it passes. A step ends early only when a refusal stops it.
 //!
 //! **What is deliberately absent**: the slide, `TakeAtRest`, the avoid set, the step fold, the substituted waypoint and the
-//! per-body counters. Every one of them was invented in this tree and withdrawn by D279. `REPLAN_TICKS` survives for a
-//! different question - the off-grid goal fallback after twenty consecutive refusals - and no longer throttles a re-plan (D332).
+//! per-body counters. Every one of them was invented in this tree and withdrawn by D279. The one count that survives is
+//! `OFF_GRID_FALLBACK_REFUSALS` - three consecutive refusals before an off-grid goal falls back to its tile centre
+//! (owner ruling 2026-12-23) - and it throttles no re-plan (D332).
 
 use ruage_fixed::Fixed;
 
@@ -47,12 +48,12 @@ fn round_sqrt(value: i64) -> i64 {
     }
 }
 
-/// **How often a ground refusal may buy a new route**, in ticks.
+/// **How many consecutive refusals before an off-grid aim is given up**, in refusals.
 ///
-/// The original re-plans on a terrain collision every update; that is affordable for it and not for a debug build of
-/// this engine, where a whole-map search is thousands of tile visits. One search per man per second is far more than a
-/// route needs - ground does not move - and it keeps a refused walker from spending a search on every tick.
-const REPLAN_TICKS: u64 = 20;
+/// Owner ruling 2026-12-23: *"3 tries would do"* - an unreachable aim is approached, then skipped fast: on the third
+/// consecutive refusal the re-plan aims at the aim tile's centre instead (`replan_after_ground`). Every refusal still
+/// buys a re-plan at once (D332); this count gates only the aim substitution, never the re-plan itself.
+const OFF_GRID_FALLBACK_REFUSALS: u32 = 3;
 
 impl World {
     /// **The movement pass.** Applies the steps the task layer asked for, in turn order, and answers each one.
@@ -167,8 +168,25 @@ impl World {
             {
                 self.replan_around_bodies(id, &blockers);
             }
-            // **A ground refusal buys one new route** - the original re-plans on a terrain collision, and the throttle keeps
-            // a wall the goal is buried behind from costing a whole-map search every tick.
+            // **A refusal is a count against the order, taken before any re-plan reads it.** Nothing ends the order on
+            // it (`finish_blocked_orders` went in D292); the count is what the off-grid goal fallback reads after three
+            // refusals (`replan_after_ground`), so this tick's refusal is counted first and the fallback fires on the
+            // third refusal tick itself. A taken step clears the count; a paused body never reaches here (the pause arm
+            // above continues first), so its count survives its pause.
+            if taken == (Fixed::ZERO, Fixed::ZERO) && why.is_a_wait() {
+                let waited = self
+                    .stalled
+                    .get(&id)
+                    .copied()
+                    .unwrap_or(0)
+                    .saturating_add(1);
+                self.stalled.insert(id, waited);
+            } else {
+                self.stalled.remove(&id);
+            }
+            // **A ground refusal buys one new route at once** - the original re-plans on a terrain collision, with no
+            // throttle (D332). The count above decides only what the new route aims at: the same off-grid goal three
+            // times running, or its tile centre on the third refusal.
             if why == StepDecision::WaitGround {
                 self.replan_after_ground(id);
             }
@@ -188,19 +206,6 @@ impl World {
             }
             if taken != (Fixed::ZERO, Fixed::ZERO) {
                 moved.push(id);
-            }
-            // A refusal is a count against the order. Nothing ends the order on it any more (`finish_blocked_orders` went in
-            // D292); the count is what the off-grid goal fallback reads after twenty refusals (`replan_after_ground`).
-            if taken == (Fixed::ZERO, Fixed::ZERO) && why.is_a_wait() {
-                let waited = self
-                    .stalled
-                    .get(&id)
-                    .copied()
-                    .unwrap_or(0)
-                    .saturating_add(1);
-                self.stalled.insert(id, waited);
-            } else {
-                self.stalled.remove(&id);
             }
         }
         // The clock, for the *past* test: a body that took a step this tick is the only thing that makes another body's
@@ -472,11 +477,12 @@ impl World {
     /// **Plan the same goal again from where the body stands**, on the tick the ground refused him - no throttle (P4, D332).
     ///
     /// The original's epilogue re-plans on **every** terrain collision (`0x122f`, `0x128b`), so a wall that appears in a walker's lane is
-    /// answered at once. This used to refuse a re-plan until the route was `REPLAN_TICKS` old, which left a man standing for up to a second
+    /// answered at once. This used to refuse a re-plan until the route was twenty ticks old, which left a man standing for up to a second
     /// while the search he needed waited out a timer; the cost of removing it is measured, not assumed.
     ///
-    /// The goal is the route's own last point, so a re-plan does not drift toward a tile centre; a search that fails leaves the old route in
-    /// place, and the man stands - which is the original's answer to ground it cannot get round.
+    /// The goal is the route's own last point, so a re-plan does not drift toward a tile centre - except the off-grid fallback below,
+    /// which aims at the tile centre on purpose after three refusals; a search that fails leaves the old route in place, and the man
+    /// stands - which is the original's answer to ground it cannot get round.
     fn replan_after_ground(&mut self, id: EntityId) {
         // **The same goal the body-collision re-plan uses** (2026-11-22, from the review): a spent route is not a spent
         // order, and this path bailing on the empty route left a `Task::Move` walking on its own direction with no terrain
@@ -484,16 +490,18 @@ impl World {
         let Some(mut goal) = self.replan_goal(id) else {
             return;
         };
-        // **A place the body cannot get to is given up for the tile beside it** (D279). The last waypoint of a gather route
-        // is the worker's reserved place, which is an off-grid point - and a point can sit somewhere no *step* reaches while
-        // its tile looks fine. Refused twice in a row, the aim falls back to that tile's centre, which is ground the search
-        // itself certified. Without this the same hopeless route was re-planned every 20 ticks for the rest of the match:
-        // measured, a woodcutter frozen 1.36 tiles from his tree from tick 100 to 800.
+        // **A place the body cannot get to is given up for the tile beside it** (D279; three tries by the owner's
+        // ruling 2026-12-23). The last waypoint of a gather route is the worker's reserved place, which is an off-grid
+        // point - and a point can sit somewhere no *step* reaches while its tile looks fine. Refused three times in a
+        // row (the count is taken before this re-plan runs, in `move_bodies`), the aim falls back to that tile's
+        // centre, which is ground the search itself certified. Without this the same hopeless route was re-planned on
+        // every refusal for the rest of the match: measured, a woodcutter frozen 1.36 tiles from his tree from tick
+        // 100 to 800.
         let stalled = self.stalled.get(&id).copied().unwrap_or(0);
         let scale = self.scale;
         let on_grid = goal.0.raw().rem_euclid(scale) == scale / 2
             && goal.1.raw().rem_euclid(scale) == scale / 2;
-        if stalled >= u32::try_from(REPLAN_TICKS).unwrap_or(u32::MAX) && !on_grid {
+        if stalled >= OFF_GRID_FALLBACK_REFUSALS && !on_grid {
             goal = self.tile_centre(self.tile_of(goal));
         }
         let mates = self

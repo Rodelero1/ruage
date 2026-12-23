@@ -1,7 +1,9 @@
 //! **A ground refusal buys one search every so often, not one every tick** (D135, restated by D279).
 //!
-//! The engine answers ground it cannot cross by planning the route again; the budget is now a **throttle of time** rather
-//! than a count of attempts (`motion::REPLAN_TICKS`), because the original has no per-route budget to spend. The cost this
+//! The engine answers ground it cannot cross by planning the route again at once (D332); the budget here is a **throttle
+//! of time** rather than a count of attempts - the pacing is the walk back and forth between refusals, and the only refusal
+//! count left (`motion::OFF_GRID_FALLBACK_REFUSALS`, three consecutive refusals before an off-grid aim falls back to its
+//! tile centre, owner ruling 2026-12-23) throttles no re-plan - because the original has no per-route budget to spend. The cost this
 //! fixture exists for is measured history: a search a tick in a stalled match bought **2,533 searches in 12,000 ticks, 8.1 s
 //! of a 20 s run** (D134).
 //!
