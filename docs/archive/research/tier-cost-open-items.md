@@ -133,16 +133,25 @@ step aside; class `0xd` branch), `FUN_008c8af0`, `FUN_008ca460`. None is a
 gather-action loop. The held-place re-seat for a working gatherer remains unfound
 in the original; the press-in fixtures question is unchanged.
 
+## Owner follow-up pass (2026-12-23)
+
+Full evidence: `docs/archive/research/tier-cost-open-items-owner-followup.md` (DE → HD → decomp → openaok, rung per claim; `/tmp` tooling rebuilt after a reboot wipe, targeted decompiles only).
+
+- **Q2 driver — answered (HD, direct).** Order appliers `FUN_0080c650`/`FUN_0080d6d0` assemble a group (`group.cpp`); dispatcher `FUN_007da540` takes an action code and margin float from the first unit whose slot-42 virtual (`+0xa8`) answers ≠ −1, then routes by code to `FUN_007dad40` (margin = slot-42 out-float), `FUN_007dab30` (margin = group `+0x11c` slot-75 minimum), `FUN_007daee0` direct search (all type classes ∈ {4, 0x3a, 0x15, 0x3d}), or the margin-0 installer. Margin sources closed: literal 0; slot-42 float (action-descriptor `+0x24`, or slot-75/1.0 for code `0x68`; family B always −1/0); group-min slot-75; stored group `+0x360` reused on mover repaths (+2.0 on store when a target is present).
+- **Q3 field name — `MaxRange`, inferred-strong.** HD Combat loader `FUN_00892120` mapped via genieutils Combat order, anchored by the BaseArmor version-gated byte, BreakOffCombat at `+0x168`, and the GraphicDisplacement triple used as XYZ; dat values 0.0 melee / 4.0 archer. No defining name string exists in HD or DE; duplicate `+0x154` loader read unexplained; ranked alternatives in the follow-up note.
+- **Q4 units — closed by dat Type (HD factory, direct).** Family A (returns `type+0x154`): types 50/60/70/80. Family B `0x9e82c0`: type 30 only. Type 40 intermediate; 10/20/25 stub-0; types 40/50 carry zero x1-dat units. C++ class names unknown everywhere.
+
 ## Verdict per item
 
 - **A:** reading settled (HD verbatim), implementation still needs its witness scene.
   No rung removes that need; DE's internal equivalent, if any, is not observable here.
-- **B:** largely answered by the REA pass above — margin sources traced end to end
-  (unit-type float at `type+0x154`, group minimum, literals, class-`0x21` forcing,
-  path `+0x20` plumbing). Still open: the dat field's name, the family class names,
-  the `+0x20` origin callers above `FUN_007db2a0`, and the high-level driver.
+- **B:** answered by the REA pass plus the 2026-12-23 owner follow-up above — margin
+  sources traced end to end including the driver above `FUN_007db2a0`; the type field
+  is `MaxRange` (inferred-strong, no defining string in any rung); families closed by
+  dat Type (A = 50/60/70/80, B = 30). Still open: C++ class names, the action-`+0x24`
+  dat name, the duplicate `+0x154` loader read.
 - **C:** the placement resolver is corroborated in readable decomp C++; a gather
   re-seat loop in the original remains unfound in DE, HD and the decomp alike.
   OpenAOK's crew-spot design is available to adopt as *our* choice, labelled as
-  theirs, never as the original's rule. The owner call on reversing the press-in
-  fixtures is unchanged.
+  theirs, never as the original's rule. The owner settled this 2026-12-23: no re-seat —
+  another man never moves a working villager (foundation step-aside excepted).

@@ -1,5 +1,13 @@
 # Prior-art watch
 
+## 2026-12-23 — owner follow-up: the driver traced whole, `type+0x154` = MaxRange (inferred), unit families closed by dat Type
+
+Owner-directed follow-up (order DE → HD → decomp → openaok; rung per claim). Full evidence: `docs/archive/research/tier-cost-open-items-owner-followup.md`. `/tmp` tooling had been wiped by reboot; rebuilt Ghidra 12.2 + `rea-agents@7.2.0`, targeted decompiles only.
+
+- **Driver (HD, direct):** order appliers `FUN_0080c650`/`FUN_0080d6d0` → group assembly (`FUN_007d9380`, `group.cpp` assert) → dispatcher `FUN_007da540` (slot-42 `+0xa8` on group units until one returns ≠ −1) → by action code: installer-by-proxy `FUN_007dad40` (margin = slot-42 out-float), `FUN_007dab30` (margin = group `+0x11c` slot-75 minimum), direct search `FUN_007daee0` (all type classes ∈ {4, 0x3a, 0x15, 0x3d}), or margin-0 installer. Slot-42 A-impl `FUN_004b00f0`: out-float = action-descriptor `+0x24` (or slot-75/1.0 for code `0x68`); family-B slot 42 always −1/0. Mover repaths reuse stored group `+0x360` (+2.0 on store when target present). DE strings, decomp, openaok: no equivalent found.
+- **Field `type+0x154` = `MaxRange`, inferred-strong:** HD Combat loader `FUN_00892120` mapped by genieutils Combat field order, anchored at BaseArmor's <11.52 byte gate, BreakOffCombat byte (`+0x168`) and the GraphicDisplacement float triple used as XYZ (`FUN_005a7b80`); behavioural gates (`>1.0` ranged, neighbour `+0x158 > 0` splash) cohere; dat values villager/knight/militia 0.0, archer 4.0. No defining name string in HD/DE (85 `&name` strings enumerated: only `&search_radius`/`&work_rate`); a duplicate `+0x154` loader read is recorded unexplained. Alternatives ranked in the note, all weak.
+- **Unit families by dat Type (HD factory `FUN_008d21e0`→`FUN_008af9e0`, direct):** slot-75 → `type+0x154` for types **50/60/70/80** (exhaustive `.rdata` scan: exactly four vtables); **type 30 only** for vtable `0x9e82c0` (returns 0); type 40 intermediate (slot 75 = 0, slot 42 = A impl); types 10/20/25 stub-0. Types 40/50 have zero x1-dat units. C++ class names unknown in every rung — not guessed.
+
 ## 2026-12-22 — HD by REA 7.2.0: the window margin traced, substitution corroborated, resolver callers classified
 
 Follow-up to the 2026-12-21 entry below. REA `rea-agents@7.2.0` (npx) + Ghidra 12.2 in `/tmp/opencode`, checkpoint mode on; `decompile-all` wrote 10,851 functions to `/tmp/opencode/hd-pseudo/` before hanging on `FUN_0077ef20` (excluded; `--resume`+range selected 0, targeted calls used after). HD exe sha256 `cbd10d81…`, base `0x400000`, no PDB symbols. Full evidence in `docs/archive/research/tier-cost-open-items.md` (REA pass section).
