@@ -1,5 +1,16 @@
 # Prior-art watch
 
+## 2026-12-25 — jurrian/ageofrust evaluated: AoK-first playable Rust engine (GPL-3.0); facts-exchange proposed, no code crossing
+
+Owner-requested evaluation at clone HEAD `9c2138c` (2026-12-24, v1.0.0). Full evidence: `docs/archive/research/ageofrust-evaluation-2026-12-25.md`. Read-only clone `/tmp/opencode/ageofrust-eval`; nothing copied.
+
+- **What it is:** from-scratch Rust AoE2 engine, repo created 2026-12-17, 512 commits in 8 days all by Jurrian Tromp (+Claude Sonnet co-author lines), ~74,638 LOC, 9 crates (`oar-core/data/sim/net/maps/ai/convert/game/bench`). Deterministic Q47.16 fixed point, seeded RNG/checksums, 20 ticks/s; Bevy client, QUIC lockstep netplay, RMS runner, AI, versioned saves — playable scope we lack (no netplay/RMS/AI here).
+- **Target — README stale, roadmap AoK:** README front (`:18-22`, `:87-88`) still says "reads your own copy of Age of Empires II: Definitive Edition" (62 civs/438 units). Superseded inside the repo: `docs/roadmap.md:3,7-9,13-19` + `CLAUDE.md:5-7` make **The Age of Kings (VER 5.7 disc, exe unencrypted)** the 1.0 reference — DE's exe is Arxan-encrypted — with DE rules as planned 2.0.0. Converter carries both readers (`crates/convert/src/aok/`, `crates/convert/src/dat/`). We target HD 5.7: three rungs, one lineage.
+- **Quality evidence (run here):** `cargo test -p oar-core -p oar-sim` — 325 passed / 0 failed / 4 ignored; 875 `#[test]`s by count; 3-platform CI read. 72 `U-…` unknowns (`docs/de-unknowns.md`), stand-ins named in code, removed only with source — same discipline family as our U-register. Bevy game crate read, not built here.
+- **Movement axis (we are ahead):** square collision from AoK `0047a080` corroborates bodies-as-boxes (ADR 0036), but walkers pass through each other — named stand-in `U-MOVE-1`, open issue #2; formations at own speed (`U-MOVE-2` vs our settled slowest-member); tile flow-field pathfinding after openage (`crates/sim/src/pathfinding.rs:1-6`) vs our retired tiers/geometric solver (ADR 0036/0038).
+- **Corroboration:** their AoK dat reader names the combat float after `defense_terrain_bonus` as `Combat.max_range` (`crates/convert/src/aok/units.rs:132,163`) — second implementation naming the slot we inferred as `MaxRange` at HD `type+0x154`; AoK layout lacks the adjacent DE `bonus_damage_resistance` float, so corroboration, not proof.
+- **Licence: GPL-3.0-or-later** vs our MIT OR Apache-2.0. **Never copy code into `crates/`** (ruage-tools separate-GPL-repo is the only code boundary); facts cross with provenance + rung labels, as with openage/genie. Cooperation options A–F in the evaluation note; recommendation: facts-only exchange first (owner-sent), then time-boxed joint RE if accepted. No external contact made.
+
 ## 2026-12-23 — owner follow-up: the driver traced whole, `type+0x154` = MaxRange (inferred), unit families closed by dat Type
 
 Owner-directed follow-up (order DE → HD → decomp → openaok; rung per claim). Full evidence: `docs/archive/research/tier-cost-open-items-owner-followup.md`. `/tmp` tooling had been wiped by reboot; rebuilt Ghidra 12.2 + `rea-agents@7.2.0`, targeted decompiles only.
