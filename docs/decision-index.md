@@ -2,11 +2,11 @@
 
 # Decision index
 
-**218 rows.** `docs/archive/decisions-2026-11-24.md` is ~522k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
+**191 rows.** `docs/archive/decisions-2026-11-24.md` is ~450k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
 
-- **213** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
+- **186** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
 - **4** rows read as a claim about the game with **no source pointer**.
-- **163** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
+- **142** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
 - **4** rows say they are superseded.
 
 Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section names rows the table does not file.
@@ -32,38 +32,11 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D228** — the minimum-1 rule is once per attack, and three sources say so · — · `combat`
 - **D44a** — The dead zone is not siege-only, `set` modifiers were being dropped, and it is measured body to body · —
 
-## Pathfinding & movement (30)
+## Pathfinding & movement (3)
 
 - **D207** — a group walks over itself, and everyone else is solid · —
 - **D237** — villagers are solid, and the fix was a guard nobody had looked at (2026-11-16) · — · `group_overlap`, `movement`
-- **D320** — The re-plan takes a fresh stamp, and the past rule finishes its chain (owner: *"C, proceed"*) · —
-- **D321** — The seat shuffle was measuring its own grave · —
-- **D322** — The chain refines to the crossing of each edge - and tier 2 is dormant in a match · —
-- **D323** — Tier 2 is dormant in a match because the descent is anchored on the start, in the binary too · —
-- **D324** — The body avoidance is not an invention: the removal is faster, reddens two fixtures, and is reverted · —
-- **D325** — The stand is chosen for buildings only, so the compass order is not observable for a tree · — · `gather`
-- **D326** — The conformance row for the hierarchy was pinning the shape D322 replaced · —
-- **D327** — The cost table read straight: the 100/600 rows are terrain flags and the 2000 row is not bodies · —
-- **D328** — The 2000 row priced a rule the original does not have; the two terrain bits need a binary this box does not have · —
-- **D329** — The binary's 255-entry body-list cap is unobservable in any scene the game makes · —
-- **D331** — P7: the planner sees a body the mover is standing inside · —
-- **D332** — P4: ground that refuses a step is re-planned at once, not a second later · —
-- **D334** — The pathing review, adversarially: the 25 was the budget, the hierarchy never ran, and the body rule is a disc · — · `cost_model`, `ground`
-- **D335** — The road to 100%: the sequence, and the three things the online crosscheck changed · —
-- **D336** — P15: the 20,000 cap's row is a witness now · —
-- **D337** — P13 landed: the key is `g + octile`, and it exposed a rounding hole in the mover · —
-- **D338** — P14 landed: the tier's `avoid` gate is dropped, and the clause that binds is the descent · — · `tier_probe`
-- **D339** — P16 landed: a body collides as a box, and the probe's 4,741 stay · —
-- **D340** — sequence step 5 read, not landed: the substitution has no stand to answer · — · `motion`, `substitute_probe`
-- **D342** — sequence step 7 landed: the 300 row is a mine, and the tier cannot see it yet · —
-- **D343** — sequence step 8 landed: the refined waypoint is the crossing the line makes · —
-- **D344** — the level floor moved to 1 and was put back: the tier's routes are worse than the flat search's · — · `floor`, `ground`
-- **D345** — the tier answers, and its routes lose: the floor goes back to 2 and both gates stay · — · `certification`
-- **D346** — the owner's ruling: follow the game - the chain is smoothed, and the tier answers for real · —
-- **D347** — the last gate is the game's: level 0 is answered by the levelled search, not by ours · —
 - **D348** — the window is a per-unit margin we have not read, and our tier is a stand-in for a driver nobody has read · —
-- **D349** — a body with a spent route still has a goal, and the plan's ignore clause means what it says · —
-- **D351** — a place another body holds is not a place to work from (branch `d351-reseat`, not landed) · —
 
 ## Economy (31)
 

@@ -1,7 +1,7 @@
 # ADR 0038 — tier two sleeps in the original too: the cost table read straight, and geometry answers
 
 - **D-id aliases (temporary, header only):** D320, D321, D322, D323, D324, D325, D326, D327, D328, D329, D331, D332, D334, D335, D336, D337, D338, D339, D340, D342, D343, D344, D345, D346, D347, D349, D351.
-- **Status:** Unsigned Draft (2026-12-21). Verdict owed: sign / amend / rework on the owner's explicit instruction only — picking this group was not a signing verdict. Docs-only draft: no implementation slice owed — every correction the crosscheck forced was a mechanism already retired or replaced in live code by a later signed record, so this file states the live end-state, keeps the readings of the original as game facts, and retires the tier machinery by name. One alias is shared with an earlier signed record: its collision half is settled there, and only its planner half is claimed here. Amended 2026-12-27 (still unsigned, owner direction): the search-window/action-margin material is deferred out of this record — D348 leaves the aliases and stays pending, and the traced evidence stands in the research note only, as evidence for a later decision, not a claim here.
+- **Status:** Signed 2026-12-28 on the owner's explicit instruction ("sign 0038"). Docs-only sign-off: no implementation slice owed — every correction the crosscheck forced was a mechanism already retired or replaced in live code by a later signed record, so this file states the live end-state, keeps the readings of the original as game facts, and retires the tier machinery by name. One alias is shared with an earlier signed record: its collision half is settled there, and only its planner half is claimed here. Amended 2026-12-27 (owner direction, before signing): the search-window/action-margin material is deferred out of this record — D348 leaves the aliases and stays pending, and the traced evidence stands in the research note only, as evidence for a later decision, not a claim here.
 
 ## Context
 
@@ -64,9 +64,9 @@ This run built the original's three-part route machinery — a levelled coarse s
 
 ## Sign-off checklist
 
-- [ ] Owner verdict (sign / amend / rework): owed — this draft signs nothing on inference.
+- [x] Owner verdict (sign / amend / rework): signed 2026-12-28 on the owner's explicit instruction ("sign 0038"). Picking the group earlier was not treated as this verdict.
 - [x] Crosscheck against live code (2026-12-21): the corrections in Evidence were found and folded in; every Decision bullet carries a file witness read this slice.
-- [x] No implementation slice: docs-only draft under the loop's docs-only exclusion — no behaviour change, no probe owed.
-- [ ] On sign: `MANIFEST.md` twenty-seven alias rows to this record (one alias shared with an earlier signed record, its planner half claimed here), the pending range narrowed accordingly (the process rows in that span, and D348 deferred above, remain pending in their own area).
-- [ ] On sign: twenty-seven bank rows deleted under the delete-on-signoff rule, their `decision-areas.toml` entries removed with them; `make decision-index`; live files regenerated clean.
-- [ ] On sign: a fresh sign-off review note with `## Performance` and `## Stability` rides the signing commit. This draft's note is `docs/reviews/2026-12-21-0038-draft.md`.
+- [x] No implementation slice: docs-only sign-off under the loop's docs-only exclusion — no behaviour change, no probe owed.
+- [x] `MANIFEST.md`: twenty-seven alias rows Signed (2026-12-28); the pending range narrowed accordingly (the process rows in that span, and D348 deferred above, remain pending in their own area).
+- [x] On sign: twenty-seven bank rows deleted under the delete-on-signoff rule, their `decision-areas.toml` entries removed with them; `make decision-index`; live files regenerated clean.
+- [x] On sign: a fresh sign-off review note with `## Performance` and `## Stability` rides the signing commit (`docs/reviews/2026-12-28-0038-signing.md`). This draft's note is `docs/reviews/2026-12-21-0038-draft.md`.

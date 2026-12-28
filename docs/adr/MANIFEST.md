@@ -148,7 +148,34 @@ Non-normative index. The rule text lives in the ADR itself: every ADR states eac
 | D282 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (plan keeps a body's clearance, not its tile; drawn-pause half superseded by fixed pauses) |
 | D283 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (hard never-deeper veto reverted: the crowd freezes; depth-relative press floor governs) |
 | D284 | `docs/adr/0037-the-blunt-port-and-its-refinements.md` | Signed 2026-12-21 (self-brake removed; ignore gated on moving mates, soldiers only in the refined form) |
-| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D208–D209, D214–D235, D238, D243–D246, D249, D273–D274, D278, D280, D311–D330, D332–D340, D342–D349, D351–D355, D358 | — | Pending, in trunk order |
+| D320 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (fresh-stamp re-plan superseded by the no-restamp route clock; past chain completed, then refined) |
+| D321 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (seat shuffle retired; it was measuring its own grave) |
+| D322 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (refinement to the edge crossing; tier dormancy measured in a match) |
+| D323 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (descent anchored on the start in the binary too; dormancy is parity, not a defect) |
+| D324 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (body avoidance kept; removal measured faster and refused (walks men through each other)) |
+| D325 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (stand chosen for buildings only; a resource route ends at the node's own point) |
+| D326 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (hierarchy conformance row retired with the tiers it pinned) |
+| D327 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (cost table read straight; terrain bits 3/6 prices, the 2000 row is the run grid, not bodies) |
+| D328 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (dead 2000 body-pricing branch removed; terrain-bit names carried open) |
+| D329 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (255-entry body-list cap unimplemented by measurement (hashes identical to 400 bodies)) |
+| D331 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (planner sees a body the mover stands inside (planner half; collision half signed in ADR 0025)) |
+| D332 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (ground refusing a step re-plans the same tick) |
+| D334 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (the 25x figure is the budget, not a weight; hierarchy never ran for units; disc test superseded by boxes) |
+| D335 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (conformance sequence laid out; online crosscheck corrections folded in) |
+| D336 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (20,000 cap re-pinned as a witness; reachable goal answered at the goal) |
+| D337 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (frontier key is g + octile; rounding hole in the mover exposed and closed) |
+| D338 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (tier avoid gate dropped; the descent is the clause that binds) |
+| D339 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (a body collides as a box, never as a centre-distance disc) |
+| D340 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (substitution counter read (sequence step 5); three-refusal form settled 2026-12-23) |
+| D342 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (the 300 row prices beside gold/stone mines only; retired with the tier) |
+| D343 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (refined waypoint is the crossing the straight line makes with the shared edge) |
+| D344 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (descent floor 1 tried and put back; tier routes measured worse than flat) |
+| D345 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (floor restored and both gates kept; the tier answers and loses) |
+| D346 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (follow the game's route: smoothing pass and level-0 answer (tier retired by the geometric record)) |
+| D347 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (level 0 is answered by the levelled search in the game, not by ours; dormancy parity) |
+| D349 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (a spent route still has a goal; the plan's ignore clause means what it says) |
+| D351 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (a held place is not re-seated; press-in fixtures stand, reseat branch unlanded) |
+| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D208–D209, D214–D235, D238, D243–D246, D249, D273–D274, D278, D280, D311–D319, D330, D333, D348, D352–D355, D358 | — | Pending, in trunk order |
 
 Rulings made this slice:
 - ADRs numbered from 0001 in migration order (Q11 amended 2026-11-25: owner was wrong; old bank deleted at the end, so no permanent collision). Superseded 2026-11-26: bank rows are deleted on sign-off instead (owner rule), so no terminal bulk deletion.
