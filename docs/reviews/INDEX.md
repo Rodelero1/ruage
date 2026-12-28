@@ -2,16 +2,17 @@
 
 # Review notes
 
-**444 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**445 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
 
-## 2026-12-28 (4)
+## 2026-12-28 (5)
 
 - **Review — ADR 0038 signed (2026-12-28): tier/cost group migrated, D348 deferred** — `2026-12-28-0038-signing.md` · Sign-off slice on the owner's explicit verdict ("sign 0038", 2026-12-28).
 - **Review — ADR 0039 drafted unsigned (2026-12-28): footprint reach, reseed, wall bank** — `2026-12-28-0039-draft.md` · Docs-only draft on the owner's direction ("draft next ADR", 2026-12-28):
 - **Review — ADR 0039 amended: drop-off choice stated universal; misread build discarded (2026-12-28)** — `2026-12-28-0039-dropoff-universal.md` · Docs-only amendment to the unsigned ADR 0039 draft. The owner's drop-off
 - **Review — ADR 0039 amended: the farmer's triangle walk governs inside the plot (2026-12-28)** — `2026-12-28-0039-farmer-triangle.md` · Docs-only amendment to the unsigned ADR 0039 draft, on the owner's
+- **Review — ADR 0039 amended: nearest-wall row folded into the aliases (2026-12-28)** — `2026-12-28-0039-fold-d353.md` · Docs-only amendment to the unsigned ADR 0039 draft, on the owner's
 
 ## 2026-12-27 (1)
 
