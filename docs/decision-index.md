@@ -2,11 +2,11 @@
 
 # Decision index
 
-**191 rows.** `docs/archive/decisions-2026-11-24.md` is ~450k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
+**184 rows.** `docs/archive/decisions-2026-11-24.md` is ~432k characters and cannot be loaded whole; this page is what a session reads instead, then greps the bank for the ids it needs.
 
-- **186** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
+- **180** rows carry no `Conformance` verdict (they neither claim the game nor say the choice is ours).
 - **4** rows read as a claim about the game with **no source pointer**.
-- **142** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
+- **138** rows name no fixture - the "believed implemented" list, where D150's pile rule lived.
 - **4** rows say they are superseded.
 
 Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section names rows the table does not file.
@@ -38,7 +38,7 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D237** — villagers are solid, and the fix was a guard nobody had looked at (2026-11-16) · — · `group_overlap`, `movement`
 - **D348** — the window is a per-unit margin we have not read, and our tier is a stand-in for a driver nobody has read · —
 
-## Economy (31)
+## Economy (24)
 
 - **D27** — A farm is a building content calls a farm, and workers stand beside what they work · —
 - **D28** — Farm food is a resource the dat numbers, so content names the number · —
@@ -62,13 +62,6 @@ Areas are the authored `docs/decision-areas.toml` (C14); an `Unfiled` section na
 - **D244** — both red invariants were fixed, measured, and reverted: each fix starves the match (2026-11-16) · — · `gather_motion`, `invariants`
 - **D245** — the original's four body rules, read; and the seat shuffle is what gates three of them (2026-11-16) · —
 - **D280** — The picker asks the cheap questions first, and the expensive one of the nearest eight (2026-11-19) · —
-- **D311** — The two reseed reds fail at the same place: the plot is paid for and never raised · —
-- **D312** — The two reseed reds were a statue, and the reach was measured to the anchor point · — · `farm`, `orders`
-- **D313** — A load leaves at the wall, and nothing looser · — · `invariants`
-- **D316** — A farmer beside a plot still walks at it: the stand was half the story · —
-- **D317** — D316's inference is withdrawn: the man in that scene was a tile away, and walking was right · —
-- **D318** — D313's economy figure is corrected: the stockpile **doubles**, and the error was mine · —
-- **D353** — a drop site is the nearest wall, not the nearest anchor · GAME · `a_nearer_wall_wins_over_a_nearer_anchor`
 - **D354** — the rule he remembers is in the engine; the picker that breaks it is the one handing out work · — · `spent_pile`
 - **D358** — The reach has three numbers in this bank, and the assignment is not the engine's guess · GAME
 

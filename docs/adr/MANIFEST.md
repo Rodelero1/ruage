@@ -175,7 +175,14 @@ Non-normative index. The rule text lives in the ADR itself: every ADR states eac
 | D347 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (level 0 is answered by the levelled search in the game, not by ours; dormancy parity) |
 | D349 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (a spent route still has a goal; the plan's ignore clause means what it says) |
 | D351 | `docs/adr/0038-tier-two-sleeps-and-geometry-answers.md` | Signed 2026-12-28 (a held place is not re-seated; press-in fixtures stand, reseat branch unlanded) |
-| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D208–D209, D214–D235, D238, D243–D246, D249, D273–D274, D278, D280, D311–D319, D330, D333, D348, D352–D355, D358 | — | Pending, in trunk order |
+| D311 | `docs/adr/0039-reach-to-the-footprint-load-leaves-at-the-wall.md` | Signed 2026-12-28 (reseed bracket withdrawn by its successor probe (fault upstream, not arm or placement)) |
+| D312 | `docs/adr/0039-reach-to-the-footprint-load-leaves-at-the-wall.md` | Signed 2026-12-28 (reach measured to the footprint, not the anchor point; number unchanged, fixture fault ours) |
+| D313 | `docs/adr/0039-reach-to-the-footprint-load-leaves-at-the-wall.md` | Signed 2026-12-28 (quarter-tile rescue clause deleted; load leaves at the wall (no-slack fence-or-yard form governs)) |
+| D316 | `docs/adr/0039-reach-to-the-footprint-load-leaves-at-the-wall.md` | Signed 2026-12-28 (nearest-stand inference withdrawn by its successor row; both changes reverted) |
+| D317 | `docs/adr/0039-reach-to-the-footprint-load-leaves-at-the-wall.md` | Signed 2026-12-28 (man was a tile away, walking was right; compass ring narrowed to a tidiness item) |
+| D318 | `docs/adr/0039-reach-to-the-footprint-load-leaves-at-the-wall.md` | Signed 2026-12-28 (economy figure corrected: stockpile more than doubles; entity count is not throughput) |
+| D353 | `docs/adr/0039-reach-to-the-footprint-load-leaves-at-the-wall.md` | Signed 2026-12-28 (drop site is the nearest relevant wall, TC universal; gold-stall consequence carried open) |
+| D1–D3, D7, D11, D14, D19, D20, D23–D51, D54–D83, D85–D97, D99–D101, D103–D108, D111–D112, D115–D116, D118–D126, D128–D130, D133, D136–D142, D144–D157, D159–D168, D174, D190, D201–D203, D208–D209, D214–D235, D238, D243–D246, D249, D273–D274, D278, D280, D314, D315, D319, D330, D333, D348, D352, D354, D355, D358 | — | Pending, in trunk order |
 
 Rulings made this slice:
 - ADRs numbered from 0001 in migration order (Q11 amended 2026-11-25: owner was wrong; old bank deleted at the end, so no permanent collision). Superseded 2026-11-26: bank rows are deleted on sign-off instead (owner rule), so no terminal bulk deletion.
