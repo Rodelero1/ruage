@@ -543,6 +543,100 @@ fn a_nearer_wall_wins_over_a_nearer_anchor() {
 }
 
 #[test]
+fn an_euclidean_nearer_wall_wins_a_chebyshev_tie_over_the_nearer_anchor() {
+    // The wall ranking is Euclidean**2, as the original's box-to-box distance is (decomp
+    // `unit_action_distance.cpp:38-47`, squared `:72-83`), not the Chebyshev `max(dx, dy)`.
+    //
+    // Here both walls are a Chebyshev tie of one tile, but the town centre stands straight west
+    // of the tree (dx = 1, dy = 0, so Euclidean**2 = 1) while the lumber camp stands diagonal
+    // (dx = 1, dy = 1, so Euclidean**2 = 2). The camp's anchor is much nearer, so a Chebyshev
+    // ranking breaks the tie for the camp; the Euclidean**2 ranking must pick the town centre.
+    let Some(fx) = fixture() else { return };
+    let mut world = seeded(&fx);
+    let villager = first_villager(&world);
+    let here = world.position(villager).expect("position");
+    let node = nearest(&world, slot("wood"), here);
+    let node_at = world.position(node).expect("node position");
+    let tile = world.scale();
+
+    // Straight west of the tree: position (node.x - 5 tiles, node.y). A town centre is 4x4, so
+    // its right edge is one tile west of the tree: wall gap dx = 1 tile, dy = 0.
+    let tc = EntityId(9_102);
+    world
+        .submit_checked(Command::Spawn {
+            id: tc,
+            player: 1,
+            kind: EntityKind::Building,
+            unit: Some(109),
+            position: (
+                Fixed::from_raw(node_at.0.raw() - 5 * tile),
+                Fixed::from_raw(node_at.1.raw()),
+            ),
+            speed: Fixed::ZERO,
+            hp: 2_400,
+            amount: 0,
+        })
+        .expect("spawn a town centre");
+
+    // Diagonal from the tree: wall gap dx = 1 tile, dy = 1 tile.
+    let camp = EntityId(9_103);
+    world
+        .submit_checked(Command::Spawn {
+            id: camp,
+            player: 1,
+            kind: EntityKind::Building,
+            unit: Some(562),
+            position: (
+                Fixed::from_raw(node_at.0.raw() + tile),
+                Fixed::from_raw(node_at.1.raw() + tile),
+            ),
+            speed: Fixed::ZERO,
+            hp: 600,
+            amount: 0,
+        })
+        .expect("spawn a lumber camp");
+
+    // Commands are queued: one tick applies both spawns, so the buildings exist before they are measured.
+    world.step().expect("step");
+
+    // `footprint_gap` is the Chebyshev wall gap, so the tie is asserted through it directly.
+    let tc_wall = world.footprint_gap(node_at, tc).expect("tc gap");
+    let camp_wall = world.footprint_gap(node_at, camp).expect("camp gap");
+    let tc_anchor = world.position(tc).expect("tc at");
+    let camp_anchor = world.position(camp).expect("camp at");
+    let anchor = |at: (Fixed, Fixed)| {
+        let (dx, dy) = (at.0.raw() - node_at.0.raw(), at.1.raw() - node_at.1.raw());
+        dx * dx + dy * dy
+    };
+    assert_eq!(
+        tc_wall, camp_wall,
+        "the scene is wrong: the Chebyshev wall gaps must tie ({tc_wall} vs {camp_wall} raw)"
+    );
+    assert!(
+        anchor(camp_anchor) < anchor(tc_anchor),
+        "the scene is wrong: the camp's anchor must be nearer than the town centre's"
+    );
+
+    world.submit(Command::Gather { villager, node });
+    let mut drop = None;
+    for _ in 0..4_000 {
+        world.step().expect("step");
+        if let Some(ruage_sim::Task::Return { drop: target, .. }) =
+            world.entity(villager).map(|e| e.task)
+        {
+            drop = Some(target);
+            break;
+        }
+    }
+
+    assert_eq!(
+        drop,
+        Some(tc),
+        "a carrier walks to the Euclidean**2-nearer **wall** (1 tile**2) not the Chebyshev-tied nearer anchor; the camp's wall is 2 tiles**2"
+    );
+}
+
+#[test]
 fn two_villagers_on_one_node_cannot_take_more_than_it_holds() {
     // Each take is bounded by the node's amount *as read at the start of the tick*, so two
     // villagers working a one-wood tree can each be allowed to take it. That would mint a

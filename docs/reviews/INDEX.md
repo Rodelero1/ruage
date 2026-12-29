@@ -2,9 +2,13 @@
 
 # Review notes
 
-**446 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
+**447 notes.** Newest first. Each decision row names the note that measured it; this is the other direction - what each note found, so a session can search the notes instead of listing the directory.
 
 The files are **not** moved: `docs/archive/decisions-2026-11-24.md` cites them by path, and an archive directory would dangle those citations.
+
+## 2026-12-29 (1)
+
+- **Review — drop-site ranking by Euclidean² wall gap (2026-12-29)** — `2026-12-29-drop-site-euclidean-ranking.md` · Build-review-loop slice settling the ranking-measure clause ADR 0039
 
 ## 2026-12-28 (6)
 

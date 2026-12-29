@@ -5101,6 +5101,23 @@ impl World {
     /// `find` per candidate: `footprint_gap` is this plus the lookup. `None` for anything without a footprint (a unit, or a
     /// building whose pack row has none).
     pub(crate) fn wall_gap(&self, entity: &Entity, position: (Fixed, Fixed)) -> Option<i64> {
+        let (dx, dy) = self.wall_gaps(entity, position)?;
+        Some(dx.max(dy))
+    }
+
+    /// **The squared Euclidean gap to the same footprint box**: `dx*dx + dy*dy` on the clamped
+    /// per-axis gaps `wall_gap` shares. Drop-site ranking uses this because the original's
+    /// box-to-box distance is Euclidean (decomp `unit_action_distance.cpp:38-47`, squared
+    /// `:72-83`); `wall_gap` itself stays Chebyshev for banking and `building_under`.
+    pub(crate) fn wall_gap_sq(&self, entity: &Entity, position: (Fixed, Fixed)) -> Option<i64> {
+        let (dx, dy) = self.wall_gaps(entity, position)?;
+        Some(dx * dx + dy * dy)
+    }
+
+    /// The clamped per-axis gaps from `position` to `entity`'s footprint box (left/top is the
+    /// entity's raw position, right/bottom adds footprint*scale), zero on an axis the position
+    /// falls within. Shared by `wall_gap` and `wall_gap_sq` so both measure the same box.
+    fn wall_gaps(&self, entity: &Entity, position: (Fixed, Fixed)) -> Option<(i64, i64)> {
         let (width, height) = self.footprint_of(entity.unit?)?;
         let scale = self.scale;
         let (left, top) = (entity.position.0.raw(), entity.position.1.raw());
@@ -5111,7 +5128,7 @@ impl World {
         let (x, y) = (position.0.raw(), position.1.raw());
         let dx = (left - x).max(x - right).max(0);
         let dy = (top - y).max(y - bottom).max(0);
-        Some(dx.max(dy))
+        Some((dx, dy))
     }
 
     #[must_use]
